@@ -229,19 +229,325 @@ O crédito Student vale por 12 meses. Depois disso a VM é desativada, a menos q
 
 ---
 
-## 6. Roteiro do projeto
+## 6. Rede
 
-1. **Resource group** (feito acima).
-2. **Rede**: virtual network, sub-rede, IP público, NSG (liberando só SSH, depois 80/443) e NIC.
-3. **VM** `Standard_B2pls_v2` (Ubuntu 24.04 **arm64**) com autenticação por chave SSH.
-4. **Variáveis** (`variables.tf`) para região, tamanho e nome; **outputs** (`outputs.tf`) com o IP.
-5. **Budget** com alerta de gasto, no Terraform.
-6. **Infracost** para estimar custo; depois automação com **GitHub Actions**.
-7. Configurar o servidor com **Ansible**; depois mover o state para um **backend remoto**.
+Antes da VM, é preciso montar a rede onde ela vai ficar. O Terraform lê todos os `.tf` da pasta, então dá para separar em arquivos (`network.tf`, `vm.tf`, `variables.tf`, `outputs.tf`) só por organização.
+
+```
+Internet
+   │
+   ▼
+IP público ──► NIC ──► VM
+                │
+                ├─ NSG (firewall: libera 22, 80, 443)
+                └─ Sub-rede 10.0.1.0/24 ⊂ VNet 10.0.0.0/16
+```
+
+### 6.1 Endereçamento
+
+- **VNet**: rede privada. `10.0.0.0/16` oferece cerca de 65 mil endereços privados.
+- **Sub-rede**: fatia da VNet. `10.0.1.0/24` oferece 251 endereços utilizáveis (o Azure reserva 5). Mais que suficiente para um servidor.
+- Esses endereços são privados e só valem dentro do Azure. O acesso de fora é feito pelo IP público.
+
+### 6.2 `network.tf`
+
+```hcl
+resource "azurerm_virtual_network" "vnet" {
+  name                = "vnet-portfolio"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+  address_space       = ["10.0.0.0/16"]
+}
+
+resource "azurerm_subnet" "subnet" {
+  name                 = "snet-app"
+  resource_group_name  = azurerm_resource_group.rg.name
+  virtual_network_name = azurerm_virtual_network.vnet.name
+  address_prefixes     = ["10.0.1.0/24"]
+}
+
+resource "azurerm_public_ip" "pip" {
+  name                = "pip-portfolio"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+}
+
+resource "azurerm_network_security_group" "nsg" {
+  name                = "nsg-portfolio"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+
+  security_rule {
+    name                       = "allow-ssh"
+    priority                   = 100
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "22"
+    source_address_prefix      = var.allowed_ssh_cidr
+    destination_address_prefix = "*"
+  }
+
+  security_rule {
+    name                       = "allow-http"
+    priority                   = 110
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "80"
+    source_address_prefix      = "*"
+    destination_address_prefix = "*"
+  }
+
+  security_rule {
+    name                       = "allow-https"
+    priority                   = 120
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "443"
+    source_address_prefix      = "*"
+    destination_address_prefix = "*"
+  }
+}
+
+resource "azurerm_network_interface" "nic" {
+  name                = "nic-portfolio"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+
+  ip_configuration {
+    name                          = "internal"
+    subnet_id                     = azurerm_subnet.subnet.id
+    private_ip_address_allocation = "Dynamic"
+    public_ip_address_id          = azurerm_public_ip.pip.id
+  }
+}
+
+resource "azurerm_network_interface_security_group_association" "nic_nsg" {
+  network_interface_id      = azurerm_network_interface.nic.id
+  network_security_group_id = azurerm_network_security_group.nsg.id
+}
+```
+
+### 6.3 Explicação
+
+**Referências entre recursos.** `azurerm_resource_group.rg.name` e `azurerm_subnet.subnet.id` não são texto fixo: são valores de outros recursos. Por causa delas, o Terraform monta um **grafo de dependências** e cria tudo na ordem certa (resource group → VNet → sub-rede → ... → VM), em paralelo quando possível. Você não precisa declarar a ordem.
+
+**IP público.**
+- `allocation_method = "Static"`: o IP não muda se a VM for desligada. Importante para o DNS apontar sempre para o mesmo endereço.
+- `sku = "Standard"`: o SKU Basic está sendo descontinuado. O Standard é **fechado por padrão**: sem uma regra no NSG liberando a porta, nada entra.
+- Tem custo mensal (~US$3–4), mesmo com a VM desligada.
+
+**NSG (firewall).**
+- Cada regra tem **prioridade** (100 a 4096). Menor número é avaliado primeiro.
+- O que não casa com nenhuma regra `Allow` é bloqueado pelas regras padrão do Azure.
+- `source_address_prefix`: de onde o tráfego pode vir. `*` significa qualquer lugar.
+- **SSH (22) restrito ao seu IP.** Deixar a 22 aberta para o mundo atrai varreduras e tentativas de login automáticas, que começam em minutos. Por isso a regra usa `var.allowed_ssh_cidr` (ex.: `203.0.113.10/32`).
+  - Se o seu IP residencial muda, atualize a variável e rode `apply` de novo.
+  - Se um deploy automático (GitHub Actions) precisar entrar por SSH, os IPs dos runners são muitos e mudam. Alternativas: abrir a 22 temporariamente durante o deploy, usar Azure Bastion ou uma VPN, ou fazer o servidor *puxar* a imagem em vez de o CI empurrar.
+- 80 e 443 ficam abertas ao mundo porque é um site público.
+
+**NIC.** Liga a VM à sub-rede, ao IP público e (pela associação) ao NSG. `Dynamic` significa que o Azure escolhe o IP privado dentro da sub-rede.
 
 ---
 
-## 7. Problemas comuns
+## 7. Máquina virtual
+
+### 7.1 Chave SSH
+
+A VM usa **só chave SSH**, sem senha. A chave privada fica na sua máquina (nunca vai para o Git nem para o Terraform); só a **pública** é enviada à VM.
+
+```bash
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_azure -C "azure-portfolio"
+```
+
+- `-t ed25519`: algoritmo moderno, curto e seguro.
+- `-f`: arquivo de saída. Gera `id_ed25519_azure` (privada) e `id_ed25519_azure.pub` (pública).
+- Defina uma senha (*passphrase*) quando perguntado.
+
+### 7.2 Imagem do sistema
+
+Como a VM é Arm64, a imagem precisa ser Arm64. Para listar as imagens da Canonical disponíveis na região:
+
+```bash
+az vm image list-skus --location westus2 --publisher Canonical --offer ubuntu-24_04-lts -o table
+```
+
+Procure o SKU `server-arm64`. A imagem para x64 seria `server`. Escolher a arquitetura errada faz a criação falhar.
+
+### 7.3 `vm.tf`
+
+```hcl
+resource "azurerm_linux_virtual_machine" "vm" {
+  name                = "vm-portfolio"
+  location            = azurerm_resource_group.rg.location
+  resource_group_name = azurerm_resource_group.rg.name
+  size                = var.vm_size
+  admin_username      = var.admin_username
+
+  network_interface_ids = [azurerm_network_interface.nic.id]
+
+  disable_password_authentication = true
+
+  admin_ssh_key {
+    username   = var.admin_username
+    public_key = file(var.ssh_public_key_path)
+  }
+
+  os_disk {
+    caching              = "ReadWrite"
+    storage_account_type = "StandardSSD_LRS"
+    disk_size_gb         = 30
+  }
+
+  source_image_reference {
+    publisher = "Canonical"
+    offer     = "ubuntu-24_04-lts"
+    sku       = "server-arm64"
+    version   = "latest"
+  }
+}
+```
+
+### 7.4 Explicação
+
+- `size`: o tamanho (SKU) escolhido na seção 2.
+- `disable_password_authentication = true`: desliga o login por senha. Só entra quem tem a chave privada.
+- `admin_ssh_key`: instala a chave pública no usuário administrador. `file(...)` lê o arquivo local na hora do `plan`.
+- `os_disk`: disco do sistema.
+  - `StandardSSD_LRS`: SSD comum, boa relação custo/desempenho (HDD `Standard_LRS` é um pouco mais barato, mas lento).
+  - `disk_size_gb = 30`: suficiente para sistema, Docker e imagens. Aumentar depois é possível; diminuir não.
+- `source_image_reference`: a imagem do sistema. `version = "latest"` pega a mais recente **na criação**; depois disso a VM não troca sozinha de imagem.
+- Não há `admin_password`: não existe senha.
+
+---
+
+## 8. Variáveis e outputs
+
+### 8.1 `variables.tf`
+
+```hcl
+variable "location" {
+  type    = string
+  default = "westus2"
+}
+
+variable "vm_size" {
+  type    = string
+  default = "Standard_B2pls_v2"
+}
+
+variable "admin_username" {
+  type    = string
+  default = "azureuser"
+}
+
+variable "ssh_public_key_path" {
+  type    = string
+  default = "~/.ssh/id_ed25519_azure.pub"
+}
+
+variable "allowed_ssh_cidr" {
+  type        = string
+  description = "IP (ou faixa) autorizado a acessar a porta 22, em CIDR. Ex.: 203.0.113.10/32"
+}
+```
+
+- Variáveis com `default` são opcionais. `allowed_ssh_cidr` **não tem default** de propósito: o Terraform exige que você informe, para que a 22 nunca fique aberta por esquecimento.
+- Se quiser usar `var.location` no resource group, troque `location = "westus2"` por `location = var.location` no `main.tf`.
+
+### 8.2 `terraform.tfvars`
+
+Arquivo com os valores das variáveis (já está no `.gitignore`):
+
+```hcl
+allowed_ssh_cidr = "203.0.113.10/32"
+```
+
+Troque pelo seu IP público (qualquer site "qual o meu IP" mostra). O `/32` significa "somente este endereço".
+
+### 8.3 `outputs.tf`
+
+```hcl
+output "public_ip" {
+  value = azurerm_public_ip.pip.ip_address
+}
+
+output "ssh_command" {
+  value = "ssh -i ~/.ssh/id_ed25519_azure ${var.admin_username}@${azurerm_public_ip.pip.ip_address}"
+}
+```
+
+Os outputs são exibidos ao final do `apply` e podem ser consultados depois com `terraform output`.
+
+---
+
+## 9. Criar e acessar a VM
+
+```bash
+terraform fmt
+terraform validate
+terraform plan
+terraform apply
+```
+
+- O `plan` deve mostrar **7 recursos a criar** (VNet, sub-rede, IP público, NSG, NIC, associação NIC–NSG e VM), sem mudança no resource group.
+- **Leia o plano** antes de digitar `yes`: confirme o tamanho, a região e a regra de SSH com o seu IP.
+- A criação leva alguns minutos.
+
+Depois, conecte:
+
+```bash
+terraform output ssh_command
+# copie e execute o comando mostrado
+```
+
+Confirme que a VM é Arm64 e que a imagem é a esperada:
+
+```bash
+uname -m              # aarch64
+cat /etc/os-release   # Ubuntu 24.04
+```
+
+Na primeira conexão, o SSH pergunta se confia no *fingerprint* do servidor; responda `yes`.
+
+---
+
+## 10. Operação e custo da VM
+
+- **Parar sem cobrar computação:** parar pelo sistema (`shutdown`) **não** basta. É preciso *desalocar*:
+
+  ```bash
+  az vm deallocate -g rg-portfolio -n vm-portfolio
+  az vm start      -g rg-portfolio -n vm-portfolio
+  ```
+
+  Desalocada, a VM não cobra computação, mas disco e IP público continuam cobrando.
+- **Desmontar tudo:** `terraform destroy` apaga os recursos do state (o `plan` mostra o que será apagado). Com o resource group isolado, é a forma segura de zerar o custo.
+- **Mudar o tamanho** (`vm_size`): o `apply` reinicia a VM.
+- **Deriva (*drift*):** se alguém alterar um recurso pelo portal, o próximo `plan` mostra a diferença em relação ao código. A fonte da verdade deve ser o Terraform.
+- **Atualizações do sistema:** a VM não se atualiza sozinha. Rode `sudo apt update && sudo apt upgrade` periodicamente, ou ative `unattended-upgrades`.
+
+---
+
+## 11. Próximas etapas
+
+1. **Budget** com alerta de gasto, no Terraform (`azurerm_consumption_budget_resource_group`).
+2. **Instalar Docker** e configurar o servidor: manualmente no início, depois com **cloud-init** (`custom_data` na VM) ou **Ansible**.
+3. **DNS**: apontar o domínio para o IP público e emitir o certificado HTTPS (por exemplo, com Caddy).
+4. **Infracost** para estimar custo antes de cada mudança.
+5. **GitHub Actions** para rodar `fmt`, `validate` e `plan` no CI.
+6. Mover o state para um **backend remoto** (Azure Storage), com lock.
+
+---
+
+## 12. Problemas comuns
 
 | Problema | Causa | Solução |
 |---|---|---|
@@ -250,12 +556,16 @@ O crédito Student vale por 12 meses. Depois disso a VM é desativada, a menos q
 | Erro de cota (`QuotaExceeded`) | Limite de vCPUs da região ou da família é 0 ou insuficiente | Mudar de região/tamanho ou pedir aumento de cota |
 | `plan` demora minutos na primeira vez | O provider registra resource providers | Aguardar; se passar de ~10 min, `TF_LOG=INFO terraform plan` |
 | Erro de lock do state após interromper um comando | Lock ficou preso | `terraform force-unlock <ID>` (o ID está no arquivo `.terraform.tfstate.lock.info`) |
-| Erro de sintaxe na linha 1 do `.tf` | A etiqueta ` ```hcl ` do Markdown foi copiada junto | Apagar a linha |
 | Nome do recurso já em uso após apagar o state | O state foi perdido e o recurso continua existindo no Azure | Restaurar o state ou usar `terraform import` |
+| `No value for required variable` | `allowed_ssh_cidr` não tem default | Criar o `terraform.tfvars` ou usar `-var 'allowed_ssh_cidr=IP/32'` |
+| `Connection timed out` no SSH | O seu IP mudou, ou a regra do NSG não casa | Conferir o IP atual e atualizar `allowed_ssh_cidr` |
+| `Permission denied (publickey)` | Chave errada, ou usuário diferente de `admin_username` | Usar `-i` com a chave privada correspondente à `.pub` enviada, e o usuário certo |
+| Erro de imagem ou "Gen2" ao criar a VM | Imagem x64 em tamanho Arm (ou o contrário) | Usar o SKU `server-arm64` para tamanhos `p` (Arm) |
+| Site não responde nas portas 80/443 | NSG sem regra, ou firewall local da VM bloqueando | Conferir as regras do NSG e o `ufw`/`iptables` dentro da VM |
 
 ---
 
-## 8. Checklist
+## 13. Checklist
 
 - [x] Assinatura ativa e `az login` feito
 - [x] `Microsoft.Compute` e `Microsoft.Network` = `Registered`
@@ -265,4 +575,9 @@ O crédito Student vale por 12 meses. Depois disso a VM é desativada, a menos q
 - [x] `terraform validate` retorna `Success! The configuration is valid.`
 - [x] `terraform plan` mostra o esperado
 - [x] `terraform apply` criou o resource group (conferido no portal)
-- [ ] Rede e VM
+- [ ] Chave SSH criada (`ssh-keygen`)
+- [ ] `network.tf`, `vm.tf`, `variables.tf`, `outputs.tf` e `terraform.tfvars` criados
+- [ ] `terraform plan` revisado (tamanho, região, regra de SSH)
+- [ ] `terraform apply` criou rede e VM
+- [ ] SSH funciona e `uname -m` mostra `aarch64`
+- [ ] Portas 80/443 acessíveis (depois de instalar um servidor web)
