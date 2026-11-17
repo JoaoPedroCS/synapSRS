@@ -1,54 +1,43 @@
-# Guia: Terraform + Azure for Students (explicado como se você tivesse 5 anos)
+# Guia: Terraform + Azure (VM para um projeto de portfólio)
 
-Data: 2026-11-17 · Projeto: portfólio de infraestrutura (uma VM no Azure criada com Terraform)
-
-Este guia conta **onde você está, o que cada coisa é, por que fazemos cada passo e o que digitar agora**. Nada de palavra difícil sem explicação.
+Guia geral de como provisionar infraestrutura no Azure com Terraform, usando como exemplo uma VM Linux pequena para hospedar um site, numa assinatura Azure for Students.
 
 ---
 
-## 0. A história toda em uma historinha
+## 1. Visão geral
 
-Imagine que você quer **alugar um terreno** na internet para colocar o seu site.
+- **Azure** é a nuvem onde a infraestrutura é criada.
+- **VM (máquina virtual)** é o servidor que hospeda o site e fica ligada continuamente.
+- **Terraform** é uma ferramenta de infraestrutura como código: você descreve em arquivos `.tf` os recursos desejados (grupo de recursos, rede, VM) e ele chama a API do Azure para criá-los.
+- Vantagens sobre criar tudo pelo portal: a configuração fica versionada no Git, é reproduzível e pode ser alterada ou refeita com um comando.
 
-- A **nuvem** (Azure) é uma cidade enorme cheia de terrenos e computadores que você pode alugar por mês.
-- Uma **VM** (máquina virtual) é um computador que você aluga lá. Fica ligado o tempo todo, e seu site mora nele.
-- O **Terraform** é como uma **lista de compras escrita num papel**. Você escreve: "quero 1 terreno aqui, com este nome". O Terraform lê o papel e vai até a cidade (Azure) fazer as compras por você.
-- Por que escrever num papel em vez de clicar nos botões do site? Porque o papel pode ser **guardado, copiado, melhorado e refeito**. Se der problema, é só rodar de novo. Isso impressiona num portfólio.
-
-Hoje vamos fazer só **a primeira linha da lista de compras**: criar uma "gaveta" chamada `rg-portfolio`. Ela não custa nada. Depois vamos colocar coisas dentro dela (rede, VM).
-
----
-
-## 1. Onde você está agora
-
-| Item | Estado | O que isso quer dizer (para 5 anos) |
-|---|---|---|
-| Conta Azure for Students | Ativa (Gmail, Default Directory, ~US$538 de crédito, expira em 16/11/2027) | Você ganhou uma "mesada" de US$538 para gastar na cidade da nuvem por 12 meses. |
-| Subscription ID | `9e89ac34-d2e5-4a9e-ace9-780fa0064e9f` | É o **número da sua carteirinha**. Diz ao Azure de quem é a mesada. Não é senha, é só um número de identificação. |
-| Azure CLI no WSL (`az`) | Instalado (2.72.0) e logado | Um **controle remoto** de texto para falar com o Azure. Você já mostrou sua carteirinha para ele. |
-| Terraform no WSL | Instalado (v1.17.2), em `/usr/local/bin/terraform` | O **leitor da lista de compras** já está no seu computador. |
-| Cloud Shell (navegador) | Funciona | Um terminal que mora dentro do site do Azure. Usado para consultar região, tamanho e preço. |
-| `Microsoft.Compute` | **NotRegistered** | O Azure ainda **não liberou** a seção "computadores" para a sua conta. Precisa pedir (passo 3). |
-| `Microsoft.Network` | Pedido feito; confirmar | Mesma coisa, para a seção "redes/cabos". Precisa confirmar (passo 3). |
-| `terraform init/plan/apply` | **Ainda não rodado** | Ainda não usamos a lista de compras. |
+**Pré-requisitos:**
+- Uma assinatura Azure ativa (o ID dela é o *subscription ID*).
+- Azure CLI (`az`) instalada e logada (`az login`). O Terraform reutiliza essa sessão.
+- Terraform instalado.
 
 ---
 
-## 2. Decisões já tomadas (e por quê)
+## 2. Planejamento: orçamento, região e tamanho
 
-### 2.1 Orçamento: quanto posso gastar?
+### 2.1 Orçamento
 
-- Você tem US$538 para 12 meses. Dividindo: 538 ÷ 12 ≈ **US$44 por mês**.
-- Essa mesada paga **tudo**: o computador (VM), o disco (onde ficam os arquivos, ~US$2–5) e o endereço público na internet (IP, ~US$3–4).
-- Tirando disco e IP, sobram **no máximo uns US$35 por mês para a VM**.
+O Azure for Students dá cerca de US$100 de crédito por 12 meses, mas o valor pode variar por conta. Confira o saldo real no portal. Como exemplo, com um crédito de US$538 em 12 meses:
 
-Pense assim: é como dividir a mesada do ano pelos meses para não ficar sem dinheiro em agosto.
+- US$538 / 12 ≈ **US$44 por mês** para tudo: VM, disco (~US$2–5) e IP público (~US$3–4).
+- Sobra para a VM: **no máximo ~US$35/mês**.
 
-### 2.2 Região e tamanho: onde alugar e qual computador?
+### 2.2 Região e tamanho (SKU)
 
-- **Região** = em qual cidade do mundo fica o computador (ex.: `westus2` fica no oeste dos EUA).
-- **Tamanho** = quão forte é o computador (`Standard_B2pls_v2` = 2 "cérebros" e 4 GB de memória).
-- Rodamos um scan (`az vm list-skus`) para ver quais tamanhos **sua conta de estudante tem permissão** de alugar, e consultamos a API de preços.
+- **Região**: localização do datacenter (ex.: `westus2`, oeste dos EUA).
+- **Tamanho (SKU)**: define CPU e memória. Ex.: `Standard_B2pls_v2` = 2 vCPUs, 4 GB de RAM, Arm64.
+- Assinaturas Student têm restrições: nem toda combinação região/tamanho está liberada. Para ver o que está disponível:
+
+```bash
+az vm list-skus --location westus2 --size Standard_B2 --output table
+```
+
+Preços de tabela (pay-as-you-go) para comparar, no exemplo:
 
 | Opção | RAM | VM / mês | Total est. / mês | 12 meses |
 |---|---|---|---|---|
@@ -58,91 +47,59 @@ Pense assim: é como dividir a mesada do ano pelos meses para não ficar sem din
 | chilecentral `Standard_B2als_v2` (x64) | 4 GB | ~US$38,40 | ~US$45 | ~US$540 (estoura) |
 | `B2ps_v2`, `B2as_v2` (8 GB) | 8 GB | US$49–77 | estoura | estoura |
 
-**Escolha: westus2 + `Standard_B2pls_v2`.** É a opção mais barata que cabe na mesada.
+**Escolha do exemplo: westus2 + `Standard_B2pls_v2`** (2 vCPUs, 4 GB, Arm64), a opção mais barata dentro do orçamento.
 
-**O que é "Arm64"?** Existem dois "sotaques" de computador: **x64** (o do seu PC) e **Arm64** (o dos celulares, mais econômico). Um programa feito para um sotaque não roda direto no outro. Você disse que não se importa e quer aprender isso, então vamos de Arm64 (que também é o que o seu `CLAUDE.md` já prevê para produção).
+**Arm64 vs x64:** são arquiteturas de CPU diferentes, e um binário compilado para uma não roda na outra. Se a máquina de desenvolvimento é x64 e o servidor é Arm64, o binário de produção precisa ser compilado para `aarch64` (por exemplo, pelo CI). Em troca, as VMs Arm costumam ser mais baratas.
 
-Avisos importantes:
-- Em westus2 e centralus, só os tamanhos Arm (`B2p*`) apareceram liberados para você.
-- Cada tamanho apareceu com **dois preços**. O menor (diferença ~US$6,7) deve ser o do Linux simples. **Confira na tela de criação / na fatura.**
-- Os preços são de "tabela". O valor real está em **Cost Management → Cost analysis**.
-- **Dica de economia:** se você **desligar a VM (deallocate)**, o Azure para de cobrar o computador. Disco e IP continuam cobrando um pouquinho. É como apagar a luz ao sair do quarto.
+Observações sobre custo:
+- Um mesmo tamanho pode aparecer com dois preços na API (Linux e Windows, por exemplo). Confirme na tela de criação ou na fatura.
+- O valor real gasto está em **Cost Management → Cost analysis**.
+- Desalocar a VM (*deallocate*) para a cobrança de computação. Disco e IP público continuam cobrando.
 
 ---
 
-## 3. O que fazer agora (passo a passo)
+## 3. Preparar a assinatura
 
-### 3.1 No Cloud Shell (navegador, prompt `joaohulck [ ~ ]$`)
+### 3.1 Registrar resource providers
 
-**Passo A: pedir ao Azure para liberar as seções "computadores" e "redes".**
-
-O Azure é como um shopping com várias lojas. Sua conta nova só tem a loja principal aberta. Antes de alugar um computador, você precisa **pedir para abrir a loja de computadores** (`Compute`) e a loja de redes (`Network`).
+O Azure divide seus serviços em *resource providers* (`Microsoft.Compute` para VMs, `Microsoft.Network` para redes). Uma assinatura nova pode não ter todos habilitados. Sem o registro, criar VMs e redes falha, e `az vm list-usage` volta vazio.
 
 ```bash
 az provider register -n Microsoft.Compute --wait
 az provider register -n Microsoft.Network --wait
 ```
 
-- `az provider register` = "por favor, libere esta loja para mim".
-- `-n Microsoft.Compute` = "o nome da loja é Compute".
-- `--wait` = "fico esperando aqui até terminar" (pode levar 1–2 minutos).
+- `-n`: nome do provider.
+- `--wait`: só retorna quando o registro termina (1–2 minutos).
 
-**Passo B: conferir se deu certo.**
+Para conferir:
 
 ```bash
 az provider show -n Microsoft.Compute --query registrationState -o tsv
 az provider show -n Microsoft.Network --query registrationState -o tsv
 ```
 
-- `show` = "me mostre o estado".
-- `--query registrationState` = "só me diga o estado, não o resto".
-- `-o tsv` = "responda em texto simples".
+O resultado esperado é `Registered`. `Registering` significa que ainda está em andamento; `NotRegistered` significa que o registro precisa ser feito.
 
-Os dois devem responder **`Registered`**. Se aparecer `Registering`, espere um pouco e rode de novo. Se aparecer `NotRegistered`, rode o Passo A outra vez.
-
-**Passo C: ver quantos "cérebros" (vCPUs) você tem permissão de usar em westus2.**
+### 3.2 Verificar a cota de vCPUs
 
 ```bash
 az vm list-usage --location westus2 -o table | head -20
 ```
 
-- `list-usage` = "mostre o que eu já usei e o limite que posso usar".
-- `-o table` = "em forma de tabela".
-- `| head -20` = "mostre só as 20 primeiras linhas" (a lista é enorme).
+Procure:
+- **Total Regional vCPUs**: `Limit` de pelo menos o número de vCPUs da VM (2 no exemplo).
+- A **família do tamanho escolhido** (ex.: Bpsv2 para Arm): `Limit` de pelo menos 2.
 
-Procure estas duas linhas:
-- **Total Regional vCPUs**: a coluna `Limit` precisa ser **pelo menos 2**.
-- A família **Bpsv2** (Arm): a coluna `Limit` também precisa ser **pelo menos 2**.
-
-Como entender: o `Limit` é "quantos cérebros de computador você pode alugar ao mesmo tempo". Nossa VM usa 2. Se o limite for 0, não dá para alugar.
-
-Se algum for 0, mude para swedencentral (plano B) ou me avise.
+Se algum limite for 0, a criação falha. Escolha outra região ou tamanho, ou peça aumento de cota.
 
 ---
 
-### 3.2 No WSL (terminal Ubuntu, pasta do projeto)
+## 4. Primeira configuração Terraform
 
-> Regra de ouro: **todos os comandos `terraform` ficam no WSL**, não no Cloud Shell. O Cloud Shell é só para consultas.
+Crie uma pasta (ex.: `infra/`) com dois arquivos.
 
-**Passo D: criar a pasta do projeto.**
-
-```bash
-mkdir -p ~/SRS/infra
-cd ~/SRS/infra
-code .
-```
-
-- `mkdir -p` = "crie a pasta (e não reclame se já existir)".
-- `cd` = "entre nessa pasta".
-- `code .` = "abra esta pasta no VS Code".
-
-Se o `code` não abrir, use o VS Code no Windows com a extensão **WSL**.
-
-**Passo E: criar dois arquivos dentro de `infra/`.**
-
-Crie-os **colando no editor** (não no terminal; veja o problema 5 na seção 6).
-
-**Arquivo 1: `.gitignore`** (a lista do que o Git deve **ignorar**, para não publicar coisas privadas ou pesadas por engano):
+**`.gitignore`**
 
 ```
 .terraform/
@@ -153,14 +110,13 @@ crash.log
 *.pem
 ```
 
-Linha por linha:
-- `.terraform/` = pasta onde o Terraform guarda o plugin baixado (é pesada e pode ser baixada de novo).
-- `*.tfstate` e `*.tfstate.*` = o "caderninho de anotações" do Terraform (explico na seção 4). Pode ter segredos.
-- `*.tfvars` = arquivos de valores pessoais (podem ter segredos).
-- `crash.log` = relatório de quando o Terraform quebra.
-- `*.pem` = chaves privadas SSH. **Nunca** vão para o Git.
+- `.terraform/`: plugins baixados pelo `init`. Grandes e recriáveis.
+- `*.tfstate`, `*.tfstate.*`: state e backups. Podem conter segredos.
+- `*.tfvars`: valores de variáveis, possivelmente sensíveis.
+- `crash.log`: log gerado quando o Terraform falha.
+- `*.pem`: chaves privadas. Nunca devem ir para o Git.
 
-**Arquivo 2: `main.tf`** (a lista de compras de verdade):
+**`main.tf`**
 
 ```hcl
 terraform {
@@ -174,7 +130,7 @@ terraform {
 
 provider "azurerm" {
   features {}
-  subscription_id = "9e89ac34-d2e5-4a9e-ace9-780fa0064e9f"
+  subscription_id = "<SUBSCRIPTION_ID>"
 }
 
 resource "azurerm_resource_group" "rg" {
@@ -183,129 +139,130 @@ resource "azurerm_resource_group" "rg" {
 }
 ```
 
-> **Cuidado ao copiar:** copie **só o que está entre as linhas** ` ```hcl ` e ` ``` `. A palavra `hcl` da primeira linha **não** faz parte do arquivo. Se ela for parar na linha 1 do `main.tf`, o Terraform dá erro.
+> Ao copiar de um bloco Markdown, a etiqueta da primeira linha (` ```hcl `) não faz parte do arquivo. O `main.tf` deve começar com `terraform {`.
 
-**Explicando o `main.tf`, bloco por bloco:**
+### Explicação, bloco por bloco
 
-**Bloco 1: `terraform { ... }` → "quais ferramentas eu preciso?"**
-- O Terraform sozinho não sabe falar com o Azure. Ele precisa de um **tradutor**, chamado **provider** (plugin).
-- `source = "hashicorp/azurerm"` = "o tradutor se chama azurerm, feito pela HashiCorp, e fica na loja pública do Terraform".
-- `version = "~> 4.0"` = "aceito a versão 4.0, 4.1, 4.2..., mas **nunca** a 5.0". Isso evita que uma atualização gigante quebre seu código sem aviso.
+**`terraform { required_providers { ... } }`**
+- Configura o próprio Terraform, não cria recurso.
+- O Terraform não conhece o Azure por si só; usa um **provider** (plugin). O `terraform init` baixa o plugin.
+- `source = "hashicorp/azurerm"`: plugin do Terraform Registry, publicado pela HashiCorp.
+- `version = "~> 4.0"`: aceita `>= 4.0` e `< 5.0`. Atualizações 4.x entram; a 5.0, que pode trazer mudanças incompatíveis, não.
 
-**Bloco 2: `provider "azurerm" { ... }` → "como me conecto ao Azure?"**
-- `features {}` = uma caixinha que o provider **exige**, mesmo vazia. Serve para ligar comportamentos extras. Vazia = jeito padrão.
-- `subscription_id = "..."` = sua carteirinha. Diz em qual conta cobrar. A versão 4 do provider **obriga** informar isso.
-- Note que **não tem senha** no arquivo. O Terraform usa o login que você já fez com `az login`. Seguro e simples.
+**`provider "azurerm" { ... }`**
+- Configura como o plugin se conecta ao Azure.
+- `features {}`: bloco obrigatório, mesmo vazio. Serve para ajustar comportamentos opcionais.
+- `subscription_id`: obrigatório desde a versão 4.0 do provider. Define em qual assinatura os recursos são criados e cobrados.
+- Não há credenciais no arquivo: o provider usa a sessão do `az login`.
+- O subscription ID é um identificador, não um segredo. Para não deixá-lo no repositório, use a variável de ambiente `ARM_SUBSCRIPTION_ID`.
 
-**Bloco 3: `resource "azurerm_resource_group" "rg" { ... }` → "o que eu quero criar?"**
-- `resource "TIPO" "NOME"`: o tipo é `azurerm_resource_group`; `rg` é só um **apelido interno** para usar no código. O Azure nunca vê esse apelido.
-- **Resource group** (grupo de recursos) = uma **gaveta etiquetada**. Tudo que você criar (VM, rede, disco) vai dentro de uma gaveta. Se jogar a gaveta fora, tudo dentro vai junto. Ótimo para limpar.
-- `name = "rg-portfolio"` = a etiqueta da gaveta. ("rg" = resource group.)
-- `location = "westus2"` = em qual cidade a gaveta fica.
-- **Custa R$ 0.** A gaveta vazia é grátis.
+**`resource "azurerm_resource_group" "rg" { ... }`**
+- Formato: `resource "TIPO" "NOME_INTERNO"`. O tipo vem do provider. `rg` é só o nome usado no código para referenciar o recurso (ex.: `azurerm_resource_group.rg.name`); não aparece no Azure.
+- **Resource group**: contêiner lógico. Todo recurso (VM, rede, disco) pertence a um. Apagar o grupo apaga tudo dentro dele.
+- `location`: região onde os metadados do grupo ficam.
+- Não tem custo.
 
-**Passo F: rodar o Terraform, nesta ordem.**
+### Comandos
 
 ```bash
 terraform init
+terraform fmt
+terraform validate
 terraform plan
 terraform apply
 ```
 
-- **`terraform init`** → "prepare tudo". Baixa o tradutor `azurerm` e cria a pasta `.terraform/` e o arquivo `.terraform.lock.hcl` (que anota a versão exata baixada; **guarde esse no Git**).
-- **`terraform plan`** → "me mostre o que você **faria**, sem fazer". Deve mostrar `Plan: 1 to add, 0 to change, 0 to destroy` (1 coisa a criar, 0 a mudar, 0 a apagar). É como ler a lista de compras em voz alta antes de sair. **Não cria nada.**
-- **`terraform apply`** → "agora faça". Ele mostra o plano de novo e pergunta `Do you want to perform these actions?`. Digite **`yes`**. Cria a gaveta `rg-portfolio` e **não gasta crédito**.
-
-Dois comandos extras que ajudam, rode depois do `init`:
-
-```bash
-terraform fmt
-terraform validate
-```
-
-- `fmt` = arruma o espaçamento do código (como alinhar o caderno).
-- `validate` = confere se o texto faz sentido (como revisar a ortografia). Teria pego o erro do `hcl` na linha 1.
-
-**Passo G: conferir no portal.**
-
-Abra o portal do Azure → **Resource groups** → procure `rg-portfolio`. Se aparecer, funcionou.
-
----
-
-## 4. Conceitos desta fase (um por um)
-
-- **Declarativo**: você diz **como quer o resultado final**, não **como chegar lá**. Exemplo: "quero 1 gaveta chamada X". Se ela já existe, o Terraform não faz nada. Se não existe, cria. Você não escreve "se não existe então crie".
-- **Provider**: o tradutor entre o Terraform e uma nuvem. `azurerm` = Azure. Para trocar de nuvem, troca o tradutor **e** reescreve os recursos (cada nuvem tem nomes diferentes).
-- **Resource**: uma coisa que o Terraform cria. Formato: `resource "TIPO" "NOME_INTERNO" { ... }`. O nome interno (ex.: `rg`) só serve para um recurso apontar para o outro dentro do código.
-- **State** (`terraform.tfstate`): o **caderninho de anotações** do Terraform. Ele anota "criei a gaveta X, o id dela é Y". Na próxima vez, compara o caderninho com a lista e sabe o que falta. **Regras:**
-  - Nunca vai para o Git (pode conter segredos).
-  - **Não apague** depois do `apply`. Sem o caderninho, o Terraform esquece que criou a gaveta e tenta criar de novo (e dá erro, porque o nome já existe).
-- **Variáveis e outputs**: *variáveis* são as "perguntas" que o código faz (qual região? qual tamanho?). *Outputs* são as "respostas" que ele devolve no fim (qual é o IP da VM?).
-- **Autenticação**: como o Terraform prova que é você. Ele usa o login do `az login`. Nenhuma senha escrita em arquivo.
-
-**O que uma VM precisa para funcionar** (é o próximo passo). Pense numa casa:
-
-| Peça | Analogia |
+| Comando | O que faz |
 |---|---|
-| Resource group | A gaveta onde tudo fica guardado |
-| Rede virtual | O bairro |
-| Sub-rede | A rua dentro do bairro |
-| IP público | O endereço da casa, para as visitas acharem |
-| NSG (firewall) | O porteiro: decide quem entra (SSH, 80, 443) |
-| NIC (placa de rede) | A porta da casa, ligada na rua |
-| VM | A casa, ou melhor, o computador em si |
+| `init` | Baixa o provider, cria `.terraform/` e o `.terraform.lock.hcl`, que fixa a versão exata do provider (**versione esse arquivo no Git**). |
+| `fmt` | Padroniza a formatação dos `.tf`. Com `-check`, só verifica (útil no CI). |
+| `validate` | Checa sintaxe e consistência, sem acessar a nuvem. Precisa do `init` antes. |
+| `plan` | Compara o código com o state e mostra o que seria feito, sem alterar nada. |
+| `apply` | Mostra o plano de novo e pede confirmação (`yes`). Cria ou altera os recursos e grava o state. |
+| `destroy` | Apaga tudo que está no state. Use só para desmontar o ambiente. |
 
-### Ciclo de vida (o que fazer sempre)
-1. **`plan` antes de todo `apply`.** Leia o que vai mudar. É a sua rede de segurança.
-2. **`apply`** cria ou altera.
-3. **`destroy`** apaga tudo. Só use se quiser desmontar tudo. Para um site que fica no ar, **não** faz parte do dia a dia.
+Observações:
+- `fmt` e `validate` não detectam problemas reais da nuvem (nome já em uso, região sem capacidade, falta de permissão). Isso só aparece no `plan` ou no `apply`.
+- Na primeira execução, o `plan` pode demorar alguns minutos sem mostrar nada: o provider `azurerm` 4.x registra resource providers na assinatura.
+- Sempre leia o `plan` antes do `apply`.
 
-### Sobre custo
-O Terraform **não mostra preço**. Para estimar:
-- API de preços do Azure (como fizemos);
+---
+
+## 5. Conceitos
+
+- **Declarativo**: você descreve o estado final desejado, e o Terraform calcula o que criar, alterar ou apagar. Se o recurso já existe como descrito, nada é feito.
+- **Provider**: plugin que traduz a configuração em chamadas à API de uma nuvem. Trocar de nuvem exige trocar o provider e reescrever os recursos, porque tipos e argumentos mudam.
+- **Resource**: `resource "TIPO" "NOME_INTERNO" { ... }`. O nome interno permite que um recurso referencie outro.
+- **State** (`terraform.tfstate`): registra o que o Terraform criou e os IDs reais. É comparado ao código a cada `plan`.
+  - Não vai para o Git (pode conter segredos).
+  - **Não apague** após o `apply`. Sem ele, o Terraform não sabe que o recurso existe, tenta criá-lo de novo e falha porque o nome já está em uso.
+  - Em equipe ou em automação, o state vai para um **backend remoto** (com lock).
+- **Variáveis e outputs**: variáveis são parâmetros de entrada (região, tamanho); outputs são valores de saída (IP da VM).
+- **Autenticação**: o provider usa o login do `az login`. Nenhuma senha fica em arquivo. Em automação (CI), usa-se um *service principal*.
+
+### Recursos necessários para uma VM
+
+Uma VM depende de vários recursos encadeados:
+
+| Recurso | Função |
+|---|---|
+| Resource group | Contêiner de todos os recursos |
+| Rede virtual (VNet) | Rede privada onde a VM fica |
+| Sub-rede | Faixa de endereços dentro da VNet |
+| IP público | Endereço acessível pela internet |
+| NSG (Network Security Group) | Firewall: define quais portas aceitam tráfego (SSH, 80, 443) |
+| NIC (placa de rede) | Liga a VM à sub-rede, ao IP público e ao NSG |
+| VM | O servidor em si, com disco e imagem do sistema |
+
+### Custo
+
+O Terraform não mostra preço. Para estimar:
+- API de preços do Azure;
 - calculadora do Azure;
-- depois, a ferramenta **Infracost**, que lê o seu `.tf` e diz quanto vai custar.
+- **Infracost**, que lê o `.tf` e estima o custo.
 
-Para acompanhar o gasto real: **Cost analysis** e **Budgets** (dá para criar um orçamento com alerta, até pelo Terraform: "me avise quando chegar em US$30").
+Para acompanhar o gasto real: **Cost analysis** e **Budgets**. Dá para criar um orçamento com alerta pelo próprio Terraform.
 
-### Sobre o crédito
-Vale por 12 meses (até 16/11/2027). Depois disso a VM é desativada, a menos que você converta para uma assinatura paga ou renove o Student. Planeje migrar para o Google Cloud (e2-micro grátis) ou outra opção **antes** de acabar. Se tudo estiver em Terraform, mudar é bem mais fácil, porque a "lista de compras" já está escrita.
+### Fim do crédito
 
----
-
-## 5. Próximas etapas do projeto
-
-1. **Rede**: rede virtual, sub-rede, IP público, NSG (liberando só SSH, depois 80/443) e NIC.
-2. **VM** `Standard_B2pls_v2` (Ubuntu 24.04 **arm64**) com chave SSH (entrar com uma "chave" em vez de senha).
-3. **Variáveis** (`variables.tf`) para região, tamanho e nome; **outputs** (`outputs.tf`) com o IP.
-4. **Budget** com alerta de gasto, no próprio Terraform.
-5. **Infracost** para estimar custo; depois automação com **GitHub Actions** (rodar o Terraform sozinho a cada mudança).
-6. Configurar o servidor com **Ansible** (instalar Docker, Caddy etc.); depois mover o state do Terraform para um **backend remoto** (guardar o caderninho num lugar seguro na nuvem).
+O crédito Student vale por 12 meses. Depois disso a VM é desativada, a menos que a assinatura seja convertida para paga ou renovada. Planeje a migração (por exemplo, para o Google Cloud com a e2-micro gratuita) antes do vencimento. Com tudo em Terraform, a migração é mais simples.
 
 ---
 
-## 6. Problemas que já apareceram (e como resolver)
+## 6. Roteiro do projeto
 
-| # | Problema | Causa (em português simples) | Solução |
-|---|---|---|---|
-| 1 | `AADSTS50020` ao entrar no portal | Sua conta pessoal tentou entrar na "empresa" da UFABC por engano | Entrar em janela anônima só com o Gmail; Default Directory |
-| 2 | `NotAvailableForSubscription` na criação da VM | A conta de estudante **não pode** alugar aquele tamanho/região | Escolher um tamanho liberado (scan de `az vm list-skus`) |
-| 3 | `az vm list-usage` volta vazio | A "loja" Compute não foi liberada | `az provider register -n Microsoft.Compute --wait` |
-| 4 | `apt update` com `NO_PUBKEY` (GitHub CLI, HashiCorp) | O Ubuntu 20.04 do WSL não reconhece as "assinaturas" desses repositórios | Repositórios desativados (`*.disabled` em `/etc/apt/sources.list.d/`); Terraform instalado pelo binário oficial |
-| 5 | URL com `$\{VAR\}` e erro 404 | O terminal zsh colocou barras `\` extras ao colar `{}` | Colar arquivos no editor; em comandos, evitar `${...}` (usar `$VAR`) |
-| 6 | `main.tf` com a palavra `hcl` na linha 1 e o Terraform dá erro | A etiqueta ` ```hcl ` do Markdown foi copiada junto com o código | Apagar a linha 1. O arquivo deve começar com `terraform {` |
-
-Observação: o Ubuntu 20.04 já saiu do suporte padrão. Para o resto do projeto vale instalar um Ubuntu 24.04 no WSL (`wsl --install -d Ubuntu-24.04`, no PowerShell).
+1. **Resource group** (feito acima).
+2. **Rede**: virtual network, sub-rede, IP público, NSG (liberando só SSH, depois 80/443) e NIC.
+3. **VM** `Standard_B2pls_v2` (Ubuntu 24.04 **arm64**) com autenticação por chave SSH.
+4. **Variáveis** (`variables.tf`) para região, tamanho e nome; **outputs** (`outputs.tf`) com o IP.
+5. **Budget** com alerta de gasto, no Terraform.
+6. **Infracost** para estimar custo; depois automação com **GitHub Actions**.
+7. Configurar o servidor com **Ansible**; depois mover o state para um **backend remoto**.
 
 ---
 
-## 7. Checklist (marque um por um)
+## 7. Problemas comuns
 
-- [ ] `Microsoft.Compute` e `Microsoft.Network` = `Registered`
-- [ ] Cota de vCPUs em westus2 OK (Total Regional ≥ 2, Bpsv2 ≥ 2)
-- [ ] Pasta `~/SRS/infra` com `.gitignore` e `main.tf` (sem `hcl` na linha 1)
-- [ ] `terraform init` sem erros
-- [ ] `terraform validate` diz `Success! The configuration is valid.`
-- [ ] `terraform plan` mostra `1 to add`
-- [ ] `terraform apply` criou `rg-portfolio` (conferido no portal)
-- [ ] Rede e VM (próxima etapa)
+| Problema | Causa | Solução |
+|---|---|---|
+| `NotAvailableForSubscription` ao criar a VM | Tamanho ou região bloqueados na assinatura | Escolher um tamanho liberado (`az vm list-skus`) |
+| `az vm list-usage` volta vazio | Provider `Microsoft.Compute` não registrado | `az provider register -n Microsoft.Compute --wait` |
+| Erro de cota (`QuotaExceeded`) | Limite de vCPUs da região ou da família é 0 ou insuficiente | Mudar de região/tamanho ou pedir aumento de cota |
+| `plan` demora minutos na primeira vez | O provider registra resource providers | Aguardar; se passar de ~10 min, `TF_LOG=INFO terraform plan` |
+| Erro de lock do state após interromper um comando | Lock ficou preso | `terraform force-unlock <ID>` (o ID está no arquivo `.terraform.tfstate.lock.info`) |
+| Erro de sintaxe na linha 1 do `.tf` | A etiqueta ` ```hcl ` do Markdown foi copiada junto | Apagar a linha |
+| Nome do recurso já em uso após apagar o state | O state foi perdido e o recurso continua existindo no Azure | Restaurar o state ou usar `terraform import` |
+
+---
+
+## 8. Checklist
+
+- [x] Assinatura ativa e `az login` feito
+- [x] `Microsoft.Compute` e `Microsoft.Network` = `Registered`
+- [x] Cota de vCPUs na região escolhida suficiente
+- [x] Pasta do projeto com `.gitignore` e `main.tf`
+- [x] `terraform init` sem erros
+- [x] `terraform validate` retorna `Success! The configuration is valid.`
+- [x] `terraform plan` mostra o esperado
+- [x] `terraform apply` criou o resource group (conferido no portal)
+- [ ] Rede e VM
