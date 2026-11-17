@@ -231,23 +231,44 @@ O crédito Student vale por 12 meses. Depois disso a VM é desativada, a menos q
 
 ## 6. Rede
 
-Antes da VM, é preciso montar a rede onde ela vai ficar. O Terraform lê todos os `.tf` da pasta, então dá para separar em arquivos (`network.tf`, `vm.tf`, `variables.tf`, `outputs.tf`) só por organização.
+Uma VM não flutua sozinha na nuvem: ela precisa de um "endereço", de uma "porta de entrada" e de um "porteiro". Esta seção monta tudo isso antes de criar a VM.
+
+O Terraform lê **todos** os arquivos `.tf` da pasta como se fossem um só. Por isso dá para separar por assunto (`network.tf`, `vm.tf`, `variables.tf`, `outputs.tf`) só por organização. O nome dos arquivos não importa para o Terraform.
+
+### 6.0 A analogia do condomínio
+
+| Recurso | Na analogia |
+|---|---|
+| VNet | O terreno do condomínio, cercado por um muro |
+| Sub-rede | Um bloco dentro do condomínio |
+| VM | O apartamento onde mora o seu servidor |
+| NIC | A tomada de rede do apartamento |
+| IP público | O endereço de rua, que o mundo todo consegue achar |
+| NSG | O porteiro, com a lista de quem pode entrar e por qual porta |
 
 ```
 Internet
    │
    ▼
-IP público ──► NIC ──► VM
-                │
-                ├─ NSG (firewall: libera 22, 80, 443)
-                └─ Sub-rede 10.0.1.0/24 ⊂ VNet 10.0.0.0/16
+IP público ──► [NSG: porteiro] ──► NIC ──► VM
+                                    │
+                       Sub-rede 10.0.1.0/24 (dentro da VNet 10.0.0.0/16)
 ```
 
-### 6.1 Endereçamento
+### 6.1 Endereçamento (CIDR)
 
-- **VNet**: rede privada. `10.0.0.0/16` oferece cerca de 65 mil endereços privados.
-- **Sub-rede**: fatia da VNet. `10.0.1.0/24` oferece 251 endereços utilizáveis (o Azure reserva 5). Mais que suficiente para um servidor.
-- Esses endereços são privados e só valem dentro do Azure. O acesso de fora é feito pelo IP público.
+A notação `10.0.0.0/16` se chama **CIDR**. O número depois da barra diz **quantos bits do começo são fixos**. Os bits restantes variam e formam os endereços da rede.
+
+| CIDR | Parte fixa | Endereços possíveis |
+|---|---|---|
+| `10.0.0.0/16` | `10.0` | 65.536 (`10.0.0.0` até `10.0.255.255`) |
+| `10.0.1.0/24` | `10.0.1` | 256 (`10.0.1.0` até `10.0.1.255`) |
+| `203.0.113.10/32` | os 4 números | 1 (só esse IP) |
+
+- **VNet** (`/16`): a rede privada inteira. Escolhemos a faixa `10.x.x.x`, reservada para redes privadas.
+- **Sub-rede** (`/24`): uma fatia da VNet. Dos 256 endereços, o Azure reserva 5 para uso interno, então sobram **251 utilizáveis**. É muito mais do que um servidor precisa.
+- Esses endereços são **privados**: só valem dentro do Azure. Quem está na internet chega pelo IP público.
+- A sub-rede tem que caber **dentro** da VNet. `10.0.1.0/24` cabe em `10.0.0.0/16`, porque começa com `10.0`.
 
 ### 6.2 `network.tf`
 
@@ -335,33 +356,82 @@ resource "azurerm_network_interface_security_group_association" "nic_nsg" {
 }
 ```
 
-### 6.3 Explicação
+### 6.3 Explicação, recurso por recurso
 
-**Referências entre recursos.** `azurerm_resource_group.rg.name` e `azurerm_subnet.subnet.id` não são texto fixo: são valores de outros recursos. Por causa delas, o Terraform monta um **grafo de dependências** e cria tudo na ordem certa (resource group → VNet → sub-rede → ... → VM), em paralelo quando possível. Você não precisa declarar a ordem.
+**Referências entre recursos (o conceito mais importante do arquivo).**
+`azurerm_resource_group.rg.name` e `azurerm_subnet.subnet.id` não são texto fixo. Cada uma lê um valor de **outro recurso**. O formato é `TIPO.NOME_INTERNO.ATRIBUTO`.
+
+Por causa dessas referências, o Terraform monta um **grafo de dependências** e cria tudo na ordem certa, em paralelo quando possível:
+
+```
+resource group ─► VNet ─► sub-rede ─► NIC ─► VM
+                 IP público ────────────┘
+                 NSG ──► associação ────┘
+```
+
+Você não declara a ordem. Ela sai das referências. Na hora de apagar (`destroy`), a ordem é a inversa.
+
+**VNet e sub-rede.** Veja a seção 6.1. A sub-rede aponta para a VNet com `virtual_network_name = azurerm_virtual_network.vnet.name`, e isso cria a dependência.
 
 **IP público.**
-- `allocation_method = "Static"`: o IP não muda se a VM for desligada. Importante para o DNS apontar sempre para o mesmo endereço.
+- `allocation_method = "Static"`: o IP não muda se a VM for desligada. Isso é necessário porque o DNS do domínio vai apontar para ele. Com IP dinâmico, o site cairia a cada mudança.
 - `sku = "Standard"`: o SKU Basic está sendo descontinuado. O Standard é **fechado por padrão**: sem uma regra no NSG liberando a porta, nada entra.
-- Tem custo mensal (~US$3–4), mesmo com a VM desligada.
+- Custa ~US$3–4 por mês, mesmo com a VM desligada, porque o IP fica reservado para você.
 
-**NSG (firewall).**
-- Cada regra tem **prioridade** (100 a 4096). Menor número é avaliado primeiro.
-- O que não casa com nenhuma regra `Allow` é bloqueado pelas regras padrão do Azure.
-- `source_address_prefix`: de onde o tráfego pode vir. `*` significa qualquer lugar.
-- **SSH (22) restrito ao seu IP.** Deixar a 22 aberta para o mundo atrai varreduras e tentativas de login automáticas, que começam em minutos. Por isso a regra usa `var.allowed_ssh_cidr` (ex.: `203.0.113.10/32`).
-  - Se o seu IP residencial muda, atualize a variável e rode `apply` de novo.
-  - Se um deploy automático (GitHub Actions) precisar entrar por SSH, os IPs dos runners são muitos e mudam. Alternativas: abrir a 22 temporariamente durante o deploy, usar Azure Bastion ou uma VPN, ou fazer o servidor *puxar* a imagem em vez de o CI empurrar.
-- 80 e 443 ficam abertas ao mundo porque é um site público.
+**NSG (firewall).** Cada `security_rule` é uma linha na lista do porteiro:
 
-**NIC.** Liga a VM à sub-rede, ao IP público e (pela associação) ao NSG. `Dynamic` significa que o Azure escolhe o IP privado dentro da sub-rede.
+| Campo | Significado |
+|---|---|
+| `priority` | Ordem de avaliação, de 100 a 4096. **Menor número é avaliado primeiro.** |
+| `direction = "Inbound"` | Tráfego **entrando** na VM. |
+| `access = "Allow"` | Deixa passar. |
+| `protocol = "Tcp"` | Tipo de conexão (SSH, HTTP e HTTPS usam TCP). |
+| `source_address_prefix` | **De onde** o tráfego pode vir. `*` significa qualquer lugar. |
+| `source_port_range = "*"` | Porta de origem. Fica em `*` porque o cliente escolhe uma porta aleatória. |
+| `destination_port_range` | A porta **da VM** que a pessoa quer acessar. |
+| `destination_address_prefix = "*"` | Qualquer endereço de destino dentro da rede. |
+
+As três regras do arquivo:
+- **22 (SSH):** só para o seu IP (`var.allowed_ssh_cidr`, por exemplo `203.0.113.10/32`). Uma porta 22 aberta ao mundo recebe varreduras e tentativas de login automáticas em poucos minutos.
+- **80 (HTTP) e 443 (HTTPS):** abertas para todos, porque o site é público.
+
+O que não casa com nenhuma regra `Allow` é bloqueado pelas regras padrão do Azure. Por isso não existe uma regra "negar tudo".
+
+Cuidados com o SSH:
+- Se o seu IP residencial muda, você perde o acesso. Atualize a variável e rode `terraform apply` de novo.
+- Se um deploy automático (GitHub Actions) precisar entrar por SSH, os IPs dos runners são muitos e mudam. Alternativas: abrir a 22 temporariamente durante o deploy, usar Azure Bastion ou uma VPN, ou fazer o servidor *puxar* a imagem em vez de o CI empurrar.
+
+**NIC (placa de rede).** Conecta as outras peças:
+- `subnet_id`: em qual sub-rede ela fica.
+- `private_ip_address_allocation = "Dynamic"`: o Azure escolhe o IP privado dentro da sub-rede (por exemplo, `10.0.1.4`).
+- `public_ip_address_id`: qual IP público está ligado a ela.
+
+A VM acaba com dois endereços: o privado, usado dentro do Azure, e o público, que o mundo vê.
+
+**Associação NIC ↔ NSG.** Criar o NSG não protege nada sozinho: ele é só uma lista de regras solta. Este recurso liga o NSG à NIC, ou seja, coloca o porteiro na porta. Sem ele, as regras existem mas não valem para a VM.
+
+### 6.4 O caminho de uma requisição
+
+1. Alguém digita o seu domínio. O DNS devolve o **IP público**.
+2. O pacote chega e o **NSG** confere: "porta 443? Regra `allow-https`, pode passar".
+3. A **NIC** entrega o pacote ao IP privado da VM, dentro da sub-rede.
+4. O servidor web na VM (por exemplo, o Caddy) responde.
+
+Se alguém tentar a porta 22 a partir de outro IP, o NSG barra no passo 2 e a VM nem fica sabendo.
 
 ---
 
 ## 7. Máquina virtual
 
+Com a rede pronta, falta o servidor em si. Ele tem três ingredientes: **como você entra** (chave SSH), **qual sistema roda** (imagem) e **onde ele mora** (a NIC da seção 6).
+
 ### 7.1 Chave SSH
 
-A VM usa **só chave SSH**, sem senha. A chave privada fica na sua máquina (nunca vai para o Git nem para o Terraform); só a **pública** é enviada à VM.
+A VM usa **só chave SSH**, sem senha. Uma senha pode ser adivinhada por tentativa e erro. Uma chave ed25519 não pode, na prática.
+
+A chave vem em **par**:
+- **Privada:** fica só na sua máquina. Nunca vai para o Git, para o Terraform nem para ninguém.
+- **Pública:** pode ser distribuída. É a que vai para a VM, como um "cadeado" que só a sua chave privada abre.
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_azure -C "azure-portfolio"
@@ -369,17 +439,20 @@ ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_azure -C "azure-portfolio"
 
 - `-t ed25519`: algoritmo moderno, curto e seguro.
 - `-f`: arquivo de saída. Gera `id_ed25519_azure` (privada) e `id_ed25519_azure.pub` (pública).
-- Defina uma senha (*passphrase*) quando perguntado.
+- `-C`: um comentário, só para você reconhecer a chave depois.
+- Defina uma senha (*passphrase*) quando perguntado. Ela protege a chave privada caso o arquivo vaze.
 
 ### 7.2 Imagem do sistema
 
-Como a VM é Arm64, a imagem precisa ser Arm64. Para listar as imagens da Canonical disponíveis na região:
+A imagem é o "instalador pronto" do sistema operacional. Como a VM é Arm64, a imagem precisa ser Arm64. Para listar as imagens da Canonical (a empresa do Ubuntu) disponíveis na região:
 
 ```bash
 az vm image list-skus --location westus2 --publisher Canonical --offer ubuntu-24_04-lts -o table
 ```
 
 Procure o SKU `server-arm64`. A imagem para x64 seria `server`. Escolher a arquitetura errada faz a criação falhar.
+
+A imagem é identificada por quatro campos: `publisher` (quem publica), `offer` (o produto), `sku` (a variante) e `version`.
 
 ### 7.3 `vm.tf`
 
@@ -415,20 +488,25 @@ resource "azurerm_linux_virtual_machine" "vm" {
 }
 ```
 
-### 7.4 Explicação
+### 7.4 Explicação, campo por campo
 
-- `size`: o tamanho (SKU) escolhido na seção 2.
+- `size`: o tamanho (SKU) escolhido na seção 2. Vem de `var.vm_size` (seção 8).
+- `admin_username`: o usuário criado na VM. Não existe `root` por SSH; você entra com esse usuário e usa `sudo`.
+- `network_interface_ids`: liga a VM à NIC. É uma **lista** (`[...]`) porque uma VM pode ter várias placas de rede.
 - `disable_password_authentication = true`: desliga o login por senha. Só entra quem tem a chave privada.
 - `admin_ssh_key`: instala a chave pública no usuário administrador. `file(...)` lê o arquivo local na hora do `plan`.
-- `os_disk`: disco do sistema.
-  - `StandardSSD_LRS`: SSD comum, boa relação custo/desempenho (HDD `Standard_LRS` é um pouco mais barato, mas lento).
+- `os_disk`: o disco do sistema.
+  - `caching = "ReadWrite"`: usa cache para acelerar leitura e escrita. É o recomendado para disco de sistema.
+  - `StandardSSD_LRS`: SSD comum, boa relação custo/desempenho. O HDD `Standard_LRS` é um pouco mais barato, mas lento. `LRS` quer dizer que há cópias só dentro de um datacenter.
   - `disk_size_gb = 30`: suficiente para sistema, Docker e imagens. Aumentar depois é possível; diminuir não.
-- `source_image_reference`: a imagem do sistema. `version = "latest"` pega a mais recente **na criação**; depois disso a VM não troca sozinha de imagem.
+- `source_image_reference`: a imagem do sistema. `version = "latest"` pega a mais recente **na criação**. Depois disso, a VM não troca sozinha de imagem.
 - Não há `admin_password`: não existe senha.
 
 ---
 
 ## 8. Variáveis e outputs
+
+Até aqui, valores como o tamanho da VM e o seu IP estavam "chumbados" no código. Variáveis separam **o que muda** (valores) **do que é estrutura** (recursos). Outputs fazem o caminho contrário: devolvem a você informações que só existem depois de criar a infraestrutura.
 
 ### 8.1 `variables.tf`
 
@@ -459,18 +537,23 @@ variable "allowed_ssh_cidr" {
 }
 ```
 
-- Variáveis com `default` são opcionais. `allowed_ssh_cidr` **não tem default** de propósito: o Terraform exige que você informe, para que a 22 nunca fique aberta por esquecimento.
+- `type`: o tipo do valor (`string`, `number`, `bool`...). O Terraform recusa valores do tipo errado.
+- Variáveis com `default` são opcionais.
+- `allowed_ssh_cidr` **não tem default** de propósito: o Terraform exige que você informe, para que a 22 nunca fique aberta por esquecimento.
+- Para usar uma variável no código, escreva `var.NOME` (por exemplo, `var.vm_size`).
 - Se quiser usar `var.location` no resource group, troque `location = "westus2"` por `location = var.location` no `main.tf`.
 
 ### 8.2 `terraform.tfvars`
 
-Arquivo com os valores das variáveis (já está no `.gitignore`):
+É o arquivo onde você dá valor às variáveis. O Terraform o lê automaticamente. Ele já está no `.gitignore`, porque pode conter dados pessoais (como o seu IP):
 
 ```hcl
 allowed_ssh_cidr = "203.0.113.10/32"
 ```
 
 Troque pelo seu IP público (qualquer site "qual o meu IP" mostra). O `/32` significa "somente este endereço".
+
+Outras formas de informar uma variável: `-var 'allowed_ssh_cidr=IP/32'` na linha de comando, ou uma variável de ambiente `TF_VAR_allowed_ssh_cidr`.
 
 ### 8.3 `outputs.tf`
 
@@ -484,11 +567,15 @@ output "ssh_command" {
 }
 ```
 
-Os outputs são exibidos ao final do `apply` e podem ser consultados depois com `terraform output`.
+- O IP público só é conhecido **depois** do `apply`. O output o exibe sem você precisar procurar no portal.
+- `${...}` dentro de um texto insere o valor de uma variável ou recurso.
+- Os outputs aparecem ao final do `apply` e podem ser consultados depois com `terraform output`.
 
 ---
 
 ## 9. Criar e acessar a VM
+
+### 9.1 O ciclo de trabalho
 
 ```bash
 terraform fmt
@@ -497,53 +584,61 @@ terraform plan
 terraform apply
 ```
 
+- `fmt` e `validate` checam o código localmente.
 - O `plan` deve mostrar **7 recursos a criar** (VNet, sub-rede, IP público, NSG, NIC, associação NIC–NSG e VM), sem mudança no resource group.
-- **Leia o plano** antes de digitar `yes`: confirme o tamanho, a região e a regra de SSH com o seu IP.
+- **Leia o plano** antes de digitar `yes`. Confirme o tamanho, a região e a regra de SSH com o seu IP.
+- No `plan`, `+` significa criar, `~` alterar e `-` apagar. Um `-/+` significa **destruir e recriar**, e merece atenção redobrada.
 - A criação leva alguns minutos.
 
-Depois, conecte:
+### 9.2 Conectar
 
 ```bash
 terraform output ssh_command
 # copie e execute o comando mostrado
 ```
 
-Confirme que a VM é Arm64 e que a imagem é a esperada:
+Na primeira conexão, o SSH pergunta se confia no *fingerprint* do servidor. É a impressão digital da VM, guardada para detectar se alguém se passar por ela no futuro. Responda `yes`.
+
+### 9.3 Conferir
 
 ```bash
 uname -m              # aarch64
 cat /etc/os-release   # Ubuntu 24.04
 ```
 
-Na primeira conexão, o SSH pergunta se confia no *fingerprint* do servidor; responda `yes`.
+`aarch64` é o nome do Arm64 no Linux. Se aparecer `x86_64`, a imagem ou o tamanho estão trocados.
 
 ---
 
 ## 10. Operação e custo da VM
 
-- **Parar sem cobrar computação:** parar pelo sistema (`shutdown`) **não** basta. É preciso *desalocar*:
+Criar a VM é só o começo. Esta seção reúne o que você faz no dia a dia.
+
+- **Parar sem cobrar computação.** Desligar pelo sistema (`shutdown`) **não** basta: o Azure continua reservando a máquina e cobrando. É preciso *desalocar*:
 
   ```bash
   az vm deallocate -g rg-portfolio -n vm-portfolio
   az vm start      -g rg-portfolio -n vm-portfolio
   ```
 
-  Desalocada, a VM não cobra computação, mas disco e IP público continuam cobrando.
-- **Desmontar tudo:** `terraform destroy` apaga os recursos do state (o `plan` mostra o que será apagado). Com o resource group isolado, é a forma segura de zerar o custo.
+  Desalocada, a VM não cobra computação, mas **disco e IP público continuam cobrando**.
+- **Desmontar tudo.** `terraform destroy` apaga os recursos do state. O `plan` mostra o que será apagado. Com o resource group isolado, é a forma segura de zerar o custo.
 - **Mudar o tamanho** (`vm_size`): o `apply` reinicia a VM.
-- **Deriva (*drift*):** se alguém alterar um recurso pelo portal, o próximo `plan` mostra a diferença em relação ao código. A fonte da verdade deve ser o Terraform.
-- **Atualizações do sistema:** a VM não se atualiza sozinha. Rode `sudo apt update && sudo apt upgrade` periodicamente, ou ative `unattended-upgrades`.
+- **Deriva (*drift*).** Se alguém alterar um recurso pelo portal, o próximo `plan` mostra a diferença em relação ao código. A fonte da verdade deve ser sempre o Terraform.
+- **Atualizações do sistema.** A VM não se atualiza sozinha. Rode `sudo apt update && sudo apt upgrade` periodicamente, ou ative `unattended-upgrades` para as atualizações de segurança serem automáticas.
 
 ---
 
 ## 11. Próximas etapas
 
-1. **Budget** com alerta de gasto, no Terraform (`azurerm_consumption_budget_resource_group`).
-2. **Instalar Docker** e configurar o servidor: manualmente no início, depois com **cloud-init** (`custom_data` na VM) ou **Ansible**.
+Em ordem sugerida, da mais urgente para a mais opcional:
+
+1. **Budget** com alerta de gasto, no Terraform (`azurerm_consumption_budget_resource_group`). É a proteção contra surpresas na conta.
+2. **Instalar Docker** e configurar o servidor: manualmente no início, depois com **cloud-init** (`custom_data` na VM) ou **Ansible**, para a configuração também ser reproduzível.
 3. **DNS**: apontar o domínio para o IP público e emitir o certificado HTTPS (por exemplo, com Caddy).
-4. **Infracost** para estimar custo antes de cada mudança.
+4. **Infracost** para estimar o custo antes de cada mudança.
 5. **GitHub Actions** para rodar `fmt`, `validate` e `plan` no CI.
-6. Mover o state para um **backend remoto** (Azure Storage), com lock.
+6. Mover o state para um **backend remoto** (Azure Storage), com lock. Assim o state não depende do seu computador.
 
 ---
 
@@ -562,6 +657,8 @@ Na primeira conexão, o SSH pergunta se confia no *fingerprint* do servidor; res
 | `Permission denied (publickey)` | Chave errada, ou usuário diferente de `admin_username` | Usar `-i` com a chave privada correspondente à `.pub` enviada, e o usuário certo |
 | Erro de imagem ou "Gen2" ao criar a VM | Imagem x64 em tamanho Arm (ou o contrário) | Usar o SKU `server-arm64` para tamanhos `p` (Arm) |
 | Site não responde nas portas 80/443 | NSG sem regra, ou firewall local da VM bloqueando | Conferir as regras do NSG e o `ufw`/`iptables` dentro da VM |
+
+**Dica para diagnosticar rede:** vá de fora para dentro, na ordem do caminho da seção 6.4. Primeiro o DNS (o domínio aponta para o IP certo?), depois o NSG (a regra existe e o IP de origem casa?), depois o firewall dentro da VM, e por fim o programa (ele está rodando e escutando na porta?).
 
 ---
 
