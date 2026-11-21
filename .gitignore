@@ -1,0 +1,18 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# Segredos e configuração local
+.env
+.env.*
+!.env.example
+
+# Editores e sistema
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

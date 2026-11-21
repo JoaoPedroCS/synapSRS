@@ -1,0 +1,8 @@
+# Fim de linha LF em tudo (Windows/WSL e Linux)
+* text=auto eol=lf
+
+# Binários
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
