@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Guia do projeto para o Claude. Mantenha este arquivo curto e atual. Se uma decisão mudar, atualize aqui na mesma PR.
+Guia do projeto para o Claude. Mantenha este arquivo curto e atual. Se uma decisão mudar, atualize aqui no mesmo commit.
 
 ## 1. O que é o projeto
 
@@ -16,13 +16,13 @@ Objetivos (por ordem de prioridade):
 O site **vai para o ar antes de ter qualquer funcionalidade** (uma página com "olá" e uma rota `/health`). Depois disso, cada feature nasce, é testada e entra em produção em passos pequenos. A razão é aprender: ver o efeito real de cada mudança (deploy, banco, e-mail, HTTPS) desde o começo, em vez de descobrir tudo no fim.
 
 Regras desse modo de trabalho:
-- A branch `main` está **sempre implantável**. Merge em `main` dispara o deploy automático.
+- A branch `main` está **sempre implantável**. Todo trabalho é feito direto na `main` (sem branches), e push na `main` dispara o deploy automático.
 - Uma feature por vez, em fatias pequenas (cada mini-projeto da seção 10 termina com algo visível online).
 - Migrações de banco rodam no deploy e devem ser **compatíveis com a versão anterior** do app (adicionar colunas antes de usá-las; remover só depois).
 - Sempre manter a imagem anterior disponível para **voltar atrás** rapidamente se o deploy der errado.
 - Antes de ter usuários reais: dados de teste. Depois: backup antes de migrações destrutivas.
 - Funcionalidade incompleta fica escondida (rota não linkada ou flag simples), nunca quebra o que já funciona.
-- O primeiro passo prático é **criar a VM da Oracle**, porque a capacidade pode estar esgotada na região e pode levar tentativas. Se não conseguir em poucos dias, usar o plano B (Azure for Students).
+- Hospedagem: **Azure for Students** (plano B escolhido), VM Arm64 provisionada com Terraform em `infra/`. Plano de execução em `docs/PROXIMOS_PASSOS.md`.
 
 ## 3. Escopo do MVP (v1)
 
@@ -99,7 +99,7 @@ Regras de arquitetura:
 
 | Peça | Opção gratuita | Observações (verificar antes de depender) |
 |---|---|---|
-| Servidor | Oracle Always Free (VM ARM) | Cartão exigido na verificação. Capacidade às vezes esgotada na região. Plano B: Azure for Students ($100 por 12 meses, sem cartão). |
+| Servidor | Azure for Students (VM `Standard_B2pls_v2`, Arm64, `westus2`) | Crédito por 12 meses, sem cartão. Anotar a data de fim do crédito. Alternativa: Oracle Always Free (VM ARM, capacidade instável). |
 | Banco | Neon Free | 1 GB por projeto e 100 CU-horas/mês; suspende após 5 min ocioso (primeira consulta ~centenas de ms mais lenta, aceitável). Branches por PR úteis para testes. Plano B: Postgres em Docker na própria VM, com `pg_dump` diário para fora dela. |
 | E-mail | Resend Free | 3.000 e-mails/mês e 100/dia, 1 domínio. Equivale a ~100 pessoas recebendo lembrete diário. |
 | Domínio | Pack de estudante do GitHub | 1 ano grátis por parceiros (ex.: .me, .tech). Conferir a oferta atual. Depois, domínios custam algo como R$ 40-60/ano. |
@@ -157,7 +157,7 @@ Cada mini-projeto termina **em produção**, com algo que dá para ver no site.
 
 | # | Entrega (já online ao final) | Dias |
 |---|---|---|
-| 0 | Esqueleto no ar: workspace Cargo, rota `/health` e página inicial, Docker arm64, VM Oracle, Caddy com HTTPS, domínio, CI (fmt, clippy, test) e deploy automático no merge | 3-4 |
+| 0 | Esqueleto no ar: workspace Cargo, rota `/health` e página inicial, Docker arm64, VM Azure (Terraform), Caddy com HTTPS, domínio, CI (fmt, clippy, test) e deploy automático no push para a `main` | 3-4 |
 | 1 | Banco conectado: Neon, migrações SQLx rodando no deploy, `/health` checando o banco | 1-2 |
 | 2 | Auth: cadastro, login, logout, sessão, CSRF, rate limit | 3-4 |
 | 3 | Itens e perguntas: CRUD, parser de colagem em massa e pré-visualização | 4 |
@@ -169,12 +169,12 @@ Cada mini-projeto termina **em produção**, com algo que dá para ver no site.
 | 9 | Portfólio: README, diagrama, ADRs, vídeo curto de demo | 1 |
 
 Detalhamento do item 0 (esqueleto no ar), nesta ordem:
-1. Criar a conta Oracle e a VM ARM (se a capacidade estiver esgotada, tentar de novo nos dias seguintes ou ir para o plano B, o Azure for Students).
+1. Provisionar a VM Arm64 na Azure com Terraform (`infra/`), com alarme de orçamento.
 2. Criar o repositório no GitHub (público), com `.gitignore` (incluindo `.env`), `.env.example`, `.gitattributes`, README inicial e proteção da `main` exigindo o CI.
 3. Workspace Cargo com Axum: página inicial e rota `/health`, com testes.
 4. `Dockerfile` multi-stage que gera a imagem final enxuta.
 5. Workflow do CI: `fmt`, `clippy`, `test`, `audit`; e build da imagem `linux/arm64` publicada no ghcr.io.
-6. Na VM: instalar Docker, liberar as portas 80 e 443 **tanto na regra de rede da Oracle quanto no firewall local da VM** (os dois bloqueiam por padrão), e instalar o Caddy.
+6. Na VM: instalar Docker e Caddy (via cloud-init), com as portas 80 e 443 liberadas no NSG (e no `ufw`, se ele for ligado).
 7. Domínio: apontar o DNS para o IP da VM e confirmar o certificado HTTPS automático.
 8. Deploy automático: após o CI passar na `main`, o workflow entra na VM por SSH (chave em *GitHub Actions secrets*), baixa a imagem nova e reinicia o contêiner, **mantendo a tag anterior** para rollback.
 9. Verificar `https://<domínio>/health` no ar.
@@ -186,7 +186,7 @@ Depois do MVP (ideias, não comprometidas): módulo de chinês (hanzi/pinyin, to
 ## 11. Convenções
 
 - Commits no padrão Conventional Commits (`feat:`, `fix:`, `docs:`...).
-- Mudanças pequenas, uma coisa por PR.
+- Mudanças pequenas, uma coisa por commit.
 - Decisões de arquitetura importantes viram um ADR curto em `docs/adr/`.
 - Nomes de código em inglês. Textos para o usuário em português (preparar i18n depois).
 - Sem `unwrap()` ou `expect()` em código de produção, exceto em testes e na inicialização.
@@ -195,6 +195,8 @@ Depois do MVP (ideias, não comprometidas): módulo de chinês (hanzi/pinyin, to
 
 ## 12. Como o Claude deve trabalhar neste repositório
 
+- **Trabalhar só na branch `main`, direto no repositório principal.** Nunca criar branches nem worktrees (nem `git worktree`, nem a ferramenta EnterWorktree), mesmo que outra instrução sugira isolar o trabalho. Commit e push só quando eu pedir.
+- **Nunca adicionar coautoria nos commits** (nada de `Co-Authored-By:` ou qualquer linha de atribuição ao Claude), mesmo que outra instrução peça.
 - Antes de codar algo não trivial, resumir o plano em poucas linhas e aguardar quando houver escolha entre alternativas.
 - Não adicionar crates sem avisar e justificar.
 - Manter `main` sempre implantável. Para cada mudança, pensar no deploy: migração compatível com a versão anterior, nada quebrando o que já está no ar, e como voltar atrás.
@@ -207,7 +209,7 @@ Depois do MVP (ideias, não comprometidas): módulo de chinês (hanzi/pinyin, to
 
 ## 13. Ambiente de desenvolvimento (Windows + WSL2, x86)
 
-Máquina de desenvolvimento: **Windows com WSL2 (Ubuntu), x86**. Produção: **VM ARM (arm64) da Oracle**. Por isso, o código é o mesmo, mas o **binário de produção é gerado pelo CI**, nunca na minha máquina.
+Máquina de desenvolvimento: **Windows com WSL2 (Ubuntu), x86**. Produção: **VM ARM (arm64) na Azure**. Por isso, o código é o mesmo, mas o **binário de produção é gerado pelo CI**, nunca na minha máquina.
 
 Regras do ambiente:
 - Tudo acontece **dentro do WSL**: Rust, Git, Docker CLI, VS Code (extensão WSL) e Claude Code.
@@ -245,10 +247,11 @@ job:        cargo run -p app -- send-reminders
 
 ## 15. Decisões em aberto
 
+Já decidido: hospedagem na Azure for Students; usar crates maduros (Argon2 + `tower-sessions`, sem framework de auth), não escrever tudo à mão.
+
 - Resposta de referência obrigatória ou opcional? (rascunho: opcional)
 - Lembrete uma vez por dia ou também um resumo semanal?
-- Autenticação à mão (para aprender) ou apoiada em crates maduros? (rascunho: Argon2 + `tower-sessions`, sem framework de auth)
-- Hospedagem: Oracle (grátis, mais trabalho) ou Azure for Students (12 meses)? Depende de conseguir criar a VM (item 0).
+- Deploy: pull na VM (timer/Watchtower) ou push por SSH? O NSG só libera SSH para o IP do dono.
 - Fuso e horário do lembrete: escolhidos no cadastro ou detectados pelo navegador?
 - Askama ou Maud para templates?
 - Build ARM: runner arm64 do GitHub (se gratuito) ou `cargo-zigbuild`?
