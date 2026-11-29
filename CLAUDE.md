@@ -22,7 +22,7 @@ Regras desse modo de trabalho:
 - Sempre manter a imagem anterior disponível para **voltar atrás** rapidamente se o deploy der errado.
 - Antes de ter usuários reais: dados de teste. Depois: backup antes de migrações destrutivas.
 - Funcionalidade incompleta fica escondida (rota não linkada ou flag simples), nunca quebra o que já funciona.
-- Hospedagem: **Azure for Students**, VM `Standard_B2pts_v2` (Arm64, 1 GB) em `westus2`, provisionada com Terraform em `infra/`. O crédito (~R$ 548, validade até 16/11/2027) é consumido, não é grátis: ligada 24/7 dura ~8 meses. Plano de saída: Google Cloud e2-micro (x86, grátis). Guia: `infra/GUIA.md`. Plano de execução em `docs/PROXIMOS_PASSOS.md`.
+- Hospedagem: **Google Cloud**, VM `e2-micro` (x86_64, 1 GB) em `us-east1` (Carolina do Sul, a região do free tier mais próxima do Brasil), provisionada com Terraform em `infra/`. O free tier cobre a VM e o disco; o que se paga é o IPv4 público (~US$ 3,65/mês), coberto pelo crédito mensal de US$ 10 do Google AI Pro. Só este projeto roda na VM. Guia: `infra/GUIA.md`. Plano de execução em `docs/PROXIMOS_PASSOS.md`.
 
 ## 3. Escopo do MVP (v1)
 
@@ -60,7 +60,7 @@ crates/
     migrations/            # SQLx
     templates/             # Askama
 docs/adr/                  # decisões de arquitetura
-infra/                     # Terraform da Azure e GUIA.md (fora do workspace Cargo)
+infra/                     # Terraform do Google Cloud e GUIA.md (fora do workspace Cargo)
 ```
 
 Contrato de um módulo (esboço; só o módulo `generic` existe no MVP, mas a trait já deve existir):
@@ -94,7 +94,7 @@ Regras de arquitetura:
 - Validação: `serde` + `validator`. Erros: `thiserror` (bibliotecas) e `anyhow` (binário). Logs: `tracing`.
 - E-mail: Resend (API HTTP via `reqwest`) ou SMTP com `lettre`.
 - Testes: `cargo test`, `#[sqlx::test]` para banco, e Playwright para o fluxo ponta a ponta.
-- CI: GitHub Actions. Entrega: Docker multi-stage, imagem multi-arch (`linux/arm64` e `linux/amd64`).
+- CI: GitHub Actions. Entrega: Docker multi-stage, imagem `linux/amd64`.
 
 ### Performance (bem feito, sem truques)
 
@@ -111,20 +111,21 @@ Não fazer:
 - Parser HTTP ou JSON próprio, `io_uring`, `unsafe` para ganhar velocidade.
 - Afrouxar durabilidade (por exemplo, fsync desligado) para ganhar velocidade.
 
-## 6. Custos (meta: R$ 0 em dinheiro; o servidor consome o crédito da Azure)
+## 6. Custos (meta: do próprio bolso, só um pagamento único de US$ 5 na ativação; o IPv4 sai do crédito mensal do Google AI Pro)
 
 | Peça | Opção gratuita | Observações (verificar antes de depender) |
 |---|---|---|
-| Servidor | Azure for Students (VM `Standard_B2pts_v2`, Arm64, 1 GB, `westus2`) | Crédito de ~R$ 548 (~US$ 100), validade até **16/11/2027**, cobrança em reais. VM ~R$ 33 por mês + disco e IP ~R$ 32 por mês (estimativa): ~R$ 65 por mês, ~8 meses ligada 24/7. Desligar com `az vm deallocate` quando não usar; disco e IP continuam cobrando. Plano de saída: Google Cloud e2-micro (grátis, x86). A Oracle Always Free não está disponível para quem não tem CNPJ (o cadastro exige empresa). |
-| Banco | Neon Free | 1 GB por projeto e 100 CU-horas/mês; suspende após 5 min ocioso (primeira consulta ~centenas de ms mais lenta, aceitável). Branches por PR úteis para testes. Criar o projeto na região **mais próxima da VM** (EUA, perto de Oregon; confirmar as regiões disponíveis), porque a latência VM↔banco pesa mais que a latência até o usuário. Plano B: Postgres em Docker na própria VM **exige um tamanho maior** (`B2pls_v2`, 4 GB, ~R$ 132 por mês), o que gasta o crédito em ~3 meses; avaliar outro Postgres gratuito antes. |
+| Servidor | Google Cloud `e2-micro` (x86_64, 1 GB, `us-east1`) | Free tier: horas de uma `e2-micro` por mês, 30 GB de disco **padrão** (`pd-standard`) e 1 GB de saída de rede a partir da América do Norte (exceto China e Austrália). Uma segunda VM não é grátis. |
+| IPv4 público | Crédito do Google AI Pro (US$ 10/mês) | ~US$ 3,65/mês em uso (US$ 0,005/h). IP reservado e não anexado custa mais: reservar só junto com a VM e liberar se ela for apagada. O crédito precisa ser resgatado (Developer Program + conta de faturamento) e cada parcela vence em 1 ano. Conferir no faturamento se ele abate o Compute Engine. |
+| Banco | Neon Free | 1 GB por projeto e 100 CU-horas/mês; suspende após 5 min ocioso (primeira consulta ~centenas de ms mais lenta, aceitável). Branches por PR úteis para testes. Criar o projeto na região **mais próxima da VM** (provavelmente AWS `us-east-1`, N. Virginia; confirmar no plano Free), porque a latência VM↔banco pesa mais que a latência até o usuário. |
 | E-mail | Resend Free | 3.000 e-mails/mês e 100/dia, 1 domínio. Equivale a ~100 pessoas recebendo lembrete diário. |
 | Domínio | Pack de estudante do GitHub | 1 ano grátis por parceiros (ex.: .me, .tech). Conferir a oferta atual. Depois, domínios custam algo como R$ 40-60/ano. |
 | HTTPS | Caddy na VM (Let's Encrypt) | Automático. |
 | CI | GitHub Actions | Gratuito em repositório público. |
 
 Regras: nunca ligar cartão em um provedor sem alarme de orçamento. Não colocar dados reais de terceiros em ambientes de teste.
-- Acompanhar o saldo do crédito em Cost Management → Credits e o gasto em Cost analysis. Criar um alerta de orçamento (em torno de R$ 70 por mês), se a assinatura Student permitir Budgets.
-- Marcar no calendário: aviso 30 dias antes de o crédito acabar, para migrar (ver `docs/adr/`).
+- Acompanhar o gasto e o saldo do crédito em Billing (Reports e Credits). Criar um orçamento de US$ 5/mês com alertas, calculado **sem descontar os créditos**. O alerta só avisa; não limita o gasto.
+- Se a assinatura do Google AI Pro acabar, a VM continua no free tier, mas o IPv4 passa a ser cobrado.
 
 ## 7. Modelo de dados (rascunho)
 
@@ -168,8 +169,8 @@ A resposta é opcional. Mostrar uma pré-visualização antes de salvar. O parse
 - `cargo audit` e `cargo deny` no CI.
 - Mudanças em `auth/`: escrever testes e explicar o que mudou.
 - Dados pessoais mínimos (só e-mail). Rota de exclusão de conta (LGPD).
-- Infra: SSH só com chave (sem senha) e liberado no NSG apenas para o IP do dono; 80/443 abertos; todo o resto fechado. `ufw` ligado na VM.
-- Nunca versionar `*.tfstate*`, `*.tfvars` com segredos nem `*.pem` (já no `.gitignore` de `infra/`). O `subscription_id` não é segredo, mas não vale divulgar sem necessidade.
+- Infra: SSH só com chave (sem senha) e liberado no firewall da VPC apenas para o IP do dono; 80/443 abertos; todo o resto fechado. `ufw` ligado na VM.
+- Nunca versionar `*.tfstate*`, `*.tfvars` com segredos, `*.pem` nem chaves JSON de service account. O ID do projeto não é segredo, mas não vale divulgar sem necessidade.
 - Antes de qualquer `terraform apply`, ler o `plan` completo; atenção a `destroy` e `forces replacement`.
 
 ## 10. Plano em mini-projetos (online desde o dia 1; com AI; estimativa para Rust, ~1,3-1,5x o equivalente em TypeScript)
@@ -178,7 +179,7 @@ Cada mini-projeto termina **em produção**, com algo que dá para ver no site.
 
 | # | Entrega (já online ao final) | Dias |
 |---|---|---|
-| 0 | Esqueleto no ar: workspace Cargo, rota `/health` e página inicial, Docker multi-arch, VM Azure (Terraform), Caddy com HTTPS, domínio, CI (fmt, clippy, test) e deploy automático no push para a `main` | 3-4 |
+| 0 | Esqueleto no ar: workspace Cargo, rota `/health` e página inicial, Docker, VM no Google Cloud (Terraform), Caddy com HTTPS, domínio, CI (fmt, clippy, test) e deploy automático no push para a `main` | 3-4 |
 | 1 | Banco conectado: Neon, migrações SQLx rodando no deploy, `/health` checando o banco | 1-2 |
 | 2 | Auth: cadastro, login, logout, sessão, CSRF, rate limit | 3-4 |
 | 3 | Itens e perguntas: CRUD, parser de colagem em massa e pré-visualização | 4 |
@@ -190,14 +191,14 @@ Cada mini-projeto termina **em produção**, com algo que dá para ver no site.
 | 9 | Portfólio: README, diagrama, ADRs, vídeo curto de demo | 1 |
 
 Detalhamento do item 0 (esqueleto no ar), nesta ordem:
-1. Provisionar com Terraform (`infra/`): resource group, rede, IP público estático, NSG (SSH só do IP do dono; 80/443 abertos), VM `Standard_B2pts_v2` com Ubuntu 24.04 arm64, e alerta de orçamento (se Budgets funcionar na assinatura Student).
+1. Provisionar com Terraform (`infra/`): VPC, sub-rede e firewall (SSH só do IP do dono; 80/443 abertos); depois, a VM `e2-micro` com Ubuntu 24.04 amd64, disco `pd-standard` de 30 GB e IP público estático. Criar o alerta de orçamento no Billing antes do primeiro `apply`.
 2. Criar o repositório no GitHub (público), com `.gitignore` (incluindo `.env`), `.env.example`, `.gitattributes`, README inicial e proteção da `main` exigindo o CI.
 3. Workspace Cargo com Axum: página inicial e rota `/health`, com testes.
 4. `Dockerfile` multi-stage que gera a imagem final enxuta.
-5. Workflow do CI: `fmt`, `clippy`, `test`, `audit`; e build da imagem **multi-arch (`linux/arm64` e `linux/amd64`)** publicada no ghcr.io. A VM usa arm64, e a migração futura para a e2-micro do Google (x86) já fica pronta.
-6. Na VM (via cloud-init): criar um **swap de 1–2 GB** (a VM tem 1 GB de RAM), ligar o `ufw`, ativar atualizações automáticas de segurança, instalar Docker e Caddy; portas 80 e 443 liberadas no NSG e no `ufw`.
+5. Workflow do CI: `fmt`, `clippy`, `test`, `audit`; e build da imagem `linux/amd64` publicada no ghcr.io.
+6. Na VM (via cloud-init): criar um **swap de 1–2 GB** (a VM tem 1 GB de RAM), ligar o `ufw`, ativar atualizações automáticas de segurança, instalar Docker e Caddy; portas 80 e 443 liberadas no firewall da VPC e no `ufw`.
 7. Domínio: apontar o DNS para o IP da VM e confirmar o certificado HTTPS automático.
-8. Deploy automático por **pull**: após o CI passar na `main`, ele publica a imagem no ghcr.io; a VM busca a imagem nova (timer do systemd ou Watchtower) e reinicia o contêiner, **mantendo a tag anterior** para rollback. Assim o NSG não precisa liberar SSH para o GitHub Actions (que não tem IP fixo).
+8. Deploy automático por **pull**: após o CI passar na `main`, ele publica a imagem no ghcr.io; a VM busca a imagem nova (timer do systemd ou Watchtower) e reinicia o contêiner, **mantendo a tag anterior** para rollback. Assim o firewall não precisa liberar SSH para o GitHub Actions (que não tem IP fixo).
 9. Verificar `https://<domínio>/health` no ar.
 
 Primeira meta: terminar do 0 ao 5 (~18-22 dias) e usar de verdade por uma semana antes de ir adiante. O item 0 é o mais trabalhoso por reunir infra pela primeira vez, mas é o que mais ensina e o que torna todo o resto mais rápido.
@@ -231,7 +232,7 @@ Depois do MVP (ideias, não comprometidas): módulo de chinês (hanzi/pinyin, to
 
 ## 13. Ambiente de desenvolvimento (Arch Linux, x86)
 
-Máquina de desenvolvimento: **Arch Linux nativo, x86_64** (zsh). Produção: **VM ARM (arm64) na Azure**. Por isso, o código é o mesmo, mas o **binário de produção é gerado pelo CI**, nunca na minha máquina.
+Máquina de desenvolvimento: **Arch Linux nativo, x86_64** (zsh). Produção: **VM x86_64 no Google Cloud**. Mesmo com a arquitetura igual, o **binário de produção é gerado pelo CI**, nunca na minha máquina.
 
 Regras do ambiente:
 - O repositório fica em `~/Projects/SRS`.
@@ -241,19 +242,14 @@ Regras do ambiente:
 - Arch é *rolling release*: antes de investigar um erro estranho de build, conferir se não foi uma atualização recente (`pacman -Syu` e `rustup update`).
 - Desenvolvimento no dia a dia: `cargo run` direto em x86. Não depender de emulação ARM localmente.
 
-Ferramentas a instalar: `rustup` (stable, com `clippy` e `rustfmt`), `sqlx-cli`, `cargo-audit`, `cargo-deny`, `cargo-watch` (opcional), `git`, `gh`, Docker, `terraform`, `azure-cli`. Passo a passo de instalação em `infra/GUIA.md` (seção 0).
+Ferramentas a instalar: `rustup` (stable, com `clippy` e `rustfmt`), `sqlx-cli`, `cargo-audit`, `cargo-deny`, `cargo-watch` (opcional), `git`, `gh`, Docker, `terraform`, `google-cloud-cli` (AUR). Passo a passo de instalação em `infra/GUIA.md` (seção 0).
 
-Build para ARM (ordem de preferência, decidir no item 0):
-1. Runner arm64 do GitHub Actions, compilando nativo (se estiver gratuito para o repositório).
-2. `cargo-zigbuild` cross-compilando de x86 para `aarch64-unknown-linux-gnu` no CI.
-3. `docker buildx` com QEMU (mais lento, serve como último recurso).
-
-Independente da opção escolhida, o CI deve publicar **imagem multi-arch** (`linux/amd64` e `linux/arm64`), para poder migrar para uma VM x86 (Google Cloud e2-micro) sem refazer o build.
+Build: o CI compila nativo em x86_64 (`ubuntu-latest`) e publica só `linux/amd64` (ver `docs/adr/0004-hospedagem-google-cloud.md`).
 
 Cuidados de portabilidade:
 - Preferir crates em Rust puro. Usar `rustls`, nunca OpenSSL. Conferir com `cargo tree -i openssl-sys` que nada o puxa.
 - Não escrever código que dependa da arquitetura (`cfg(target_arch)`) nem usar `unsafe` sem ADR.
-- Rodar os testes em x86 localmente e, se possível, também em arm64 no CI.
+- Rodar os testes em x86 localmente e no CI.
 
 ## 14. Comandos
 
@@ -267,21 +263,19 @@ sqlx cache: cargo sqlx prepare --workspace     # atualizar antes de commitar que
 job:        cargo run -p app -- send-reminders
 infra:      cd infra && terraform fmt && terraform validate && terraform plan
 infra apply: terraform apply        # só com o plan revisado
-vm off:     az vm deallocate -g <grupo> -n <vm>   # para a cobrança da VM (disco e IP continuam)
-vm on:      az vm start -g <grupo> -n <vm>
+vm off:     gcloud compute instances stop <vm> --zone us-east1-b   # disco e IP continuam existindo (o IP pode custar mais)
+vm on:      gcloud compute instances start <vm> --zone us-east1-b
 ```
 
 (ajustar após o setup)
 
 ## 15. Decisões em aberto
 
-Já decidido: hospedagem na Azure for Students; usar crates maduros (Argon2 + `tower-sessions`, sem framework de auth), não escrever tudo à mão.
+Já decidido: hospedagem no Google Cloud (`e2-micro`, `us-east1`); imagem só `linux/amd64`; usar crates maduros (Argon2 + `tower-sessions`, sem framework de auth), não escrever tudo à mão.
 
 - Resposta de referência obrigatória ou opcional? (rascunho: opcional)
 - Lembrete uma vez por dia ou também um resumo semanal?
-- Deploy: **pull** na VM (timer ou Watchtower) está recomendado, porque o NSG só libera SSH para o IP do dono e o GitHub Actions não tem IP fixo. Confirmar.
-- Região do Neon: perto da VM (EUA, perto de Oregon). Confirmar as regiões disponíveis.
-- Para onde migrar quando o crédito da Azure acabar (Google Cloud e2-micro é o candidato; a e2-micro é x86 e tem 1 GB).
+- Deploy: **pull** na VM (timer ou Watchtower) está recomendado, porque o firewall só libera SSH para o IP do dono e o GitHub Actions não tem IP fixo. Confirmar.
+- Região do Neon: perto da VM (provavelmente AWS `us-east-1`). Confirmar no plano Free.
 - Fuso e horário do lembrete: escolhidos no cadastro ou detectados pelo navegador?
 - Askama ou Maud para templates?
-- Build multi-arch: runner arm64 do GitHub (se gratuito) para o arm64 e build normal para o amd64, ou `cargo-zigbuild` para os dois?

@@ -1,81 +1,35 @@
-resource "azurerm_virtual_network" "vnet" {
-  name                = "vnet-portfolio"
-  location            = azurerm_resource_group.rg.location
-  resource_group_name = azurerm_resource_group.rg.name
-  address_space       = ["10.0.0.0/16"]
+resource "google_compute_network" "vpc" {
+  name                    = "vpc-srs"
+  auto_create_subnetworks = false
 }
 
-resource "azurerm_subnet" "subnet" {
-  name                 = "snet-app"
-  resource_group_name  = azurerm_resource_group.rg.name
-  virtual_network_name = azurerm_virtual_network.vnet.name
-  address_prefixes     = ["10.0.1.0/24"]
+resource "google_compute_subnetwork" "subnet" {
+  name          = "snet-app"
+  region        = var.region
+  network       = google_compute_network.vpc.id
+  ip_cidr_range = "10.0.1.0/24"
 }
 
-resource "azurerm_public_ip" "pip" {
-  name                = "pip-portfolio"
-  location            = azurerm_resource_group.rg.location
-  resource_group_name = azurerm_resource_group.rg.name
-  allocation_method   = "Static"
-  sku                 = "Standard"
-}
+resource "google_compute_firewall" "ssh" {
+  name          = "allow-ssh"
+  network       = google_compute_network.vpc.id
+  source_ranges = [var.allowed_ssh_cidr]
+  target_tags   = ["web"]
 
-resource "azurerm_network_security_group" "nsg" {
-  name                = "nsg-portfolio"
-  location            = azurerm_resource_group.rg.location
-  resource_group_name = azurerm_resource_group.rg.name
-
-  security_rule {
-    name                       = "allow-ssh"
-    priority                   = 100
-    direction                  = "Inbound"
-    access                     = "Allow"
-    protocol                   = "Tcp"
-    source_port_range          = "*"
-    destination_port_range     = "22"
-    source_address_prefix      = var.allowed_ssh_cidr
-    destination_address_prefix = "*"
-  }
-
-  security_rule {
-    name                       = "allow-http"
-    priority                   = 110
-    direction                  = "Inbound"
-    access                     = "Allow"
-    protocol                   = "Tcp"
-    source_port_range          = "*"
-    destination_port_range     = "80"
-    source_address_prefix      = "*"
-    destination_address_prefix = "*"
-  }
-
-  security_rule {
-    name                       = "allow-https"
-    priority                   = 120
-    direction                  = "Inbound"
-    access                     = "Allow"
-    protocol                   = "Tcp"
-    source_port_range          = "*"
-    destination_port_range     = "443"
-    source_address_prefix      = "*"
-    destination_address_prefix = "*"
+  allow {
+    protocol = "tcp"
+    ports    = ["22"]
   }
 }
 
-resource "azurerm_network_interface" "nic" {
-  name                = "nic-portfolio"
-  location            = azurerm_resource_group.rg.location
-  resource_group_name = azurerm_resource_group.rg.name
+resource "google_compute_firewall" "web" {
+  name          = "allow-web"
+  network       = google_compute_network.vpc.id
+  source_ranges = ["0.0.0.0/0"]
+  target_tags   = ["web"]
 
-  ip_configuration {
-    name                          = "internal"
-    subnet_id                     = azurerm_subnet.subnet.id
-    private_ip_address_allocation = "Dynamic"
-    public_ip_address_id          = azurerm_public_ip.pip.id
+  allow {
+    protocol = "tcp"
+    ports    = ["80", "443"]
   }
-}
-
-resource "azurerm_network_interface_security_group_association" "nic_nsg" {
-  network_interface_id      = azurerm_network_interface.nic.id
-  network_security_group_id = azurerm_network_security_group.nsg.id
 }
