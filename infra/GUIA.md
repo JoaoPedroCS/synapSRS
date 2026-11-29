@@ -16,6 +16,192 @@ Guia geral de como provisionar infraestrutura no Azure com Terraform, usando com
 - Azure CLI (`az`) instalada e logada (`az login`). O Terraform reutiliza essa sessão.
 - Terraform instalado.
 
+A seção 0 mostra como deixar tudo isso pronto numa máquina nova.
+
+---
+
+## 0. Preparar a máquina (Arch Linux)
+
+Faça uma vez em cada computador novo, na ordem. Cada passo termina com um comando para **conferir** que deu certo. Só vá para o próximo se a conferência passar.
+
+### 0.1 Atualizar o sistema e instalar os pacotes
+
+No Arch, o sistema é *rolling release* (sempre atualizado). Por isso, instalar pacotes sem atualizar antes pode quebrar bibliotecas. O `-Syu` faz as duas coisas juntas.
+
+```bash
+sudo pacman -Syu --needed base-devel git github-cli rustup \
+    docker docker-buildx docker-compose \
+    sqlx-cli cargo-audit cargo-deny cargo-watch \
+    terraform azure-cli postgresql-libs
+```
+
+- `--needed`: pula o que já está instalado.
+- `base-devel`: compilador C e ferramentas de build (algumas crates do Rust precisam).
+- `rustup`: instalador do Rust. Use ele, não o pacote `rust`, para ter a mesma versão do CI.
+- `docker-buildx`: build de imagens multi-arch. `docker-compose`: subir o Postgres local.
+- `sqlx-cli`, `cargo-audit`, `cargo-deny`, `cargo-watch`: ferramentas do projeto (migrações, auditoria de dependências, recompilação automática).
+- `terraform` e `azure-cli`: infraestrutura (este guia).
+- `postgresql-libs`: traz o `psql`, para abrir o banco pelo terminal.
+
+Conferir:
+
+```bash
+git --version && gh --version && terraform -v && az version
+```
+
+**Se o `-Syu` atualizou o kernel, reinicie antes de seguir.** O `pacman` apaga os módulos do kernel antigo, mas o computador continua rodando o antigo até o reboot. Aí qualquer coisa que precise carregar um módulo novo (o Docker, por exemplo, precisa do firewall `nf_tables`) falha. Para saber se precisa reiniciar:
+
+```bash
+uname -r                 # kernel em uso
+pacman -Q linux          # kernel instalado
+```
+
+Se as versões forem diferentes (ex.: `7.3.4-arch1-2` e `7.3.5.arch1-1`), rode `reboot`.
+
+### 0.2 Rust
+
+```bash
+rustup default stable
+rustup component add clippy rustfmt
+```
+
+- `default stable`: baixa e ativa a versão estável mais recente.
+- `clippy` (linter) e `rustfmt` (formatador) são exigidos pelo CI.
+
+Conferir:
+
+```bash
+rustc -V && cargo -V && cargo clippy -V && cargo fmt --version
+sqlx --version && cargo audit --version && cargo deny --version
+```
+
+Para atualizar no futuro: `rustup update`.
+
+### 0.3 Docker
+
+```bash
+sudo systemctl enable --now docker.service
+sudo usermod -aG docker "$USER"
+```
+
+- `enable --now`: liga o serviço agora e em todo boot.
+- `usermod -aG docker`: coloca você no grupo `docker`, para não precisar de `sudo` a cada comando. **Saia da sessão e entre de novo** (ou reinicie) para valer.
+
+Atenção: estar no grupo `docker` equivale a ter acesso de root na máquina. Tudo bem num computador pessoal; não faça isso num servidor compartilhado.
+
+Se o `systemctl` responder `Job for docker.service failed`, veja o motivo com:
+
+```bash
+journalctl -u docker.service -b --no-pager | grep -i "failed to start daemon"
+```
+
+Se a mensagem citar `iptables` ou `nf_tables` (ex.: `Could not fetch rule set generation id: Invalid argument`), quase sempre é o kernel atualizado sem reboot (ver o aviso da seção 0.1). Reinicie e rode `sudo systemctl start docker.service`.
+
+Conferir (depois de entrar de novo):
+
+```bash
+groups                       # deve listar "docker"
+docker run --rm hello-world  # deve imprimir "Hello from Docker!"
+docker buildx version
+docker compose version
+```
+
+### 0.4 Git e GitHub
+
+Se o Git ainda não tiver nome e e-mail configurados:
+
+```bash
+git config --global user.name  "Seu Nome"
+git config --global user.email "seu-email@exemplo.com"
+git config --global init.defaultBranch main
+```
+
+Chave SSH para o GitHub (diferente da chave da VM, que é criada na seção 7.1):
+
+```bash
+ssh-keygen -t ed25519 -C "github-arch"
+```
+
+Aceite o caminho padrão (`~/.ssh/id_ed25519`) e defina uma *passphrase*. Depois, faça login no GitHub e envie a chave pública:
+
+```bash
+gh auth login
+```
+
+- Escolha `GitHub.com`, protocolo `SSH`, e deixe ele enviar `~/.ssh/id_ed25519.pub`.
+- Faça login pelo navegador.
+
+Conferir:
+
+```bash
+gh auth status
+ssh -T git@github.com        # "Hi <usuário>! You've successfully authenticated"
+cd ~/Projects/SRS && git fetch
+```
+
+### 0.5 Azure
+
+```bash
+az login
+az account show -o table
+```
+
+- `az login` abre o navegador. Se a conta tiver mais de uma assinatura, escolha a do **Azure for Students**.
+- Confira no `az account show` que o `SubscriptionId` é o mesmo do `main.tf`. Se não for:
+
+```bash
+az account set --subscription <SUBSCRIPTION_ID>
+```
+
+### 0.6 Recuperar o state do Terraform
+
+O state (`terraform.tfstate`) é o "caderno" em que o Terraform anota o que já criou na Azure. Ele **não vai para o Git** (está no `.gitignore`), então só existe na máquina onde você rodou o `apply`. Numa máquina nova, a pasta `infra/` não tem state. Se você rodar `plan` assim, o Terraform acha que nada existe e tenta criar tudo de novo. O `apply` falharia, porque o resource group `rg-portfolio` já existe.
+
+Primeiro, veja o que existe de verdade na Azure:
+
+```bash
+az group show -n rg-portfolio -o table
+az resource list -g rg-portfolio -o table
+```
+
+Depois, escolha **uma** das opções:
+
+**Opção A: copiar o state da máquina antiga** (se ainda tiver acesso a ela). Copie `infra/terraform.tfstate` (e o `terraform.tfvars`, se existir) para `~/Projects/SRS/infra/`, por pendrive, `scp` ou outro meio privado. Não envie por e-mail, chat nem Git: o state pode conter dados sensíveis.
+
+**Opção B: importar o que já existe.** O `import` lê um recurso que já está na Azure e o registra no state, sem alterar nada.
+
+```bash
+cd ~/Projects/SRS/infra
+terraform init
+terraform import azurerm_resource_group.rg \
+  /subscriptions/<SUBSCRIPTION_ID>/resourceGroups/rg-portfolio
+```
+
+Se o `az resource list` mostrou outros recursos (rede, IP, NSG), importe cada um da mesma forma, usando o nome do recurso no código (ex.: `azurerm_virtual_network.vnet`) e o `id` dele (`az resource list -g rg-portfolio --query "[].id" -o tsv`). Se a lista veio vazia, só o resource group precisa de import.
+
+O `terraform.tfvars` só tem o seu IP. Recrie ele seguindo a seção 8.2.
+
+### 0.7 Conferir o Terraform
+
+```bash
+cd ~/Projects/SRS/infra
+terraform init
+terraform validate
+terraform plan
+```
+
+- O `init` baixa o provider na versão fixada pelo `.terraform.lock.hcl`.
+- Com o state recuperado, o `plan` **não pode** propor criar nem destruir o resource group. Ele só deve listar o que ainda falta criar (a rede, se ainda não foi aplicada). Se aparecer `rg-portfolio` com `+` ou `-/+`, pare e volte para a seção 0.6.
+
+### 0.8 Checklist da máquina
+
+- [ ] `pacman -Syu` com todos os pacotes
+- [ ] `rustc`, `cargo clippy`, `cargo fmt`, `sqlx`, `cargo audit` e `cargo deny` respondem
+- [ ] `docker run --rm hello-world` funciona sem `sudo`
+- [ ] Git configurado, `ssh -T git@github.com` autentica, `gh auth status` ok
+- [ ] `az account show` mostra a assinatura certa
+- [ ] State recuperado (cópia ou `import`) e `terraform plan` sem surpresas
+
 ---
 
 ## 2. Planejamento: orçamento, região e tamanho
