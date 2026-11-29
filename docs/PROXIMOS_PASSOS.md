@@ -12,13 +12,15 @@ Convenções:
 
 ## 1. Estado atual (21/11/2026)
 
-- [x] Hospedagem decidida: **Azure for Students** (plano B), região `westus2`, VM `Standard_B2pls_v2` (Arm64, 2 vCPU, 4 GB).
+- [x] Hospedagem decidida: **Azure for Students**, região `westus2`, VM `Standard_B2pts_v2` (Arm64, 2 vCPU, 1 GB), ~R$ 33 por mês. A `B2pls_v2` (4 GB, ~R$ 132 por mês) foi descartada: gastaria o crédito em ~3 meses.
+- [x] Crédito: ~R$ 548 (~US$ 100), validade até **16/11/2027**. Com VM + disco + IP (~R$ 65 por mês) ligados 24/7, dura ~8 meses.
 - [x] Terraform: grupo de recursos `rg-portfolio` criado na Azure (`terraform apply` feito).
 - [x] Terraform: `network.tf` escrito (VNet, sub-rede, IP público, NSG com 22/80/443 e NIC), mas **ainda não aplicado**.
 - [x] Repositório: branch `main` e `README.md`.
 - [x] Decisão: **usar frameworks maduros** (Axum, SQLx, Askama, `tower-sessions`, `fsrs`), conforme o `CLAUDE.md`.
 - [ ] Repositório: falta `.gitignore` na raiz, `.gitattributes` e `.env.example` (hoje só existe `infra/.gitignore`).
 - [ ] Terraform: falta o `variables.tf` (`var.allowed_ssh_cidr` é usado, mas não está declarado, então o `plan` ainda falha), a VM, os outputs e o alarme de orçamento.
+- [ ] Calendário: aviso em **17/10/2027** (30 dias antes do fim do crédito) para executar a migração. Se o saldo cair mais rápido que o previsto, antecipar o aviso para 30 dias antes de o saldo zerar.
 - [ ] Código Rust: nada ainda.
 
 ## 2. Visão geral
@@ -44,15 +46,17 @@ Convenções:
 
 - [ ] **GitHub Student Developer Pack** (education.github.com/pack). A aprovação pode levar dias. Dá direito a um domínio grátis por 1 ano.
 - [x] **Servidor:** Azure for Students.
-  - Anote **a data em que o crédito acaba** e, antes dela, decida para onde migrar.
-  - Opções se precisar trocar: Oracle Always Free (ARM grátis, capacidade instável), Hetzner/Contabo/Vultr (pago e barato), AWS e Google (créditos temporários, pedem cartão).
-- [ ] **Neon** (neon.com), plano grátis e sem cartão. Crie o projeto na região **`us-west-2`**, perto da VM. Guarde a connection string em local seguro.
-  - Opções: Postgres em Docker na própria VM (sem pausa, mas o backup fica com você) ou Supabase (pausa após ~1 semana parado).
+  - O crédito acaba em **16/11/2027** (ou antes, se o saldo zerar). Acompanhe em Cost Management → Credits.
+  - Desligue a VM com `az vm deallocate` quando não precisar dela; disco e IP continuam cobrando.
+  - Plano de saída: **Google Cloud e2-micro** (grátis, x86, 1 GB). A imagem multi-arch do CI já roda nela.
+  - Outras opções: Hetzner/Contabo/Vultr (pago e barato). A Oracle Always Free não está disponível sem CNPJ.
+- [ ] **Neon** (neon.com), plano grátis e sem cartão. **Antes de criar**, confirme as regiões disponíveis no plano Free e escolha a mais próxima da VM (provavelmente **`us-west-2`**, Oregon): a latência VM↔banco pesa mais que a latência até o usuário. Guarde a connection string em local seguro.
+  - Opções: Postgres em Docker na própria VM (exige a `B2pls_v2` de 4 GB, ~R$ 132 por mês, e gasta o crédito em ~3 meses; o backup fica com você) ou Supabase (pausa após ~1 semana parado).
 - [ ] **Resend** (resend.com): 3.000 e-mails/mês e 100/dia, 1 domínio.
   - Opções: Amazon SES, Brevo, Mailgun, Postmark, ou SMTP com `lettre`.
 - [ ] **Domínio**: do Student Pack (Namecheap `.me`, get.tech), Registro.br ou Cloudflare Registrar.
 - [ ] Opcional: **Cloudflare** (grátis) para gerenciar o DNS.
-- [ ] **Computador:** Rust (rustup), git, `gh`, Docker, `sqlx-cli`, `cargo-audit`, `cargo-deny`. O projeto fica no sistema de arquivos do Linux, nunca em `/mnt/c`.
+- [ ] **Computador (Arch Linux, x86_64):** Rust (rustup), git, `gh`, Docker, `sqlx-cli`, `cargo-audit`, `cargo-deny`, Terraform, Azure CLI, e o state do Terraform recuperado. Passo a passo em [`infra/GUIA.md`, seção 0](../infra/GUIA.md#0-preparar-a-máquina-arch-linux).
 - [ ] **Rust mínimo:** o [Livro](https://doc.rust-lang.org/book), Rustlings, Comprehensive Rust. Leia sobre *ownership* e *borrowing* cedo.
 
 ---
@@ -64,17 +68,17 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 ### 0.A Fechar o Terraform
 
 1. **`infra/variables.tf`**: declarar `allowed_ssh_cidr` (o seu IP com `/32`, nunca `0.0.0.0/0`) e `subscription_id`. Tirar o ID do `main.tf` e passar por `terraform.tfvars` (já ignorado no Git) ou pela variável `ARM_SUBSCRIPTION_ID`.
-2. **`infra/vm.tf`**: `azurerm_linux_virtual_machine` com:
+2. **`infra/vm.tf`**: `azurerm_linux_virtual_machine` tamanho `Standard_B2pts_v2`, com:
    - imagem Ubuntu 24.04 LTS **arm64** (a SKU tem que ser a variante arm64, senão a criação dá erro de arquitetura);
    - login só por chave SSH (`disable_password_authentication = true`), com usuário que não seja root;
    - disco Standard SSD de 30 GB.
-3. **cloud-init (`custom_data`)**: instalar Docker, Caddy e `unattended-upgrades`.
-   - Na Azure, quem bloqueia portas é o **NSG**; o `ufw` do Ubuntu vem desligado. Se você ligá-lo, libere 22, 80 e 443 nele também.
+3. **cloud-init (`custom_data`)**: criar um **swap de 1–2 GB** (a VM tem só 1 GB de RAM), ligar o `ufw` liberando 22, 80 e 443, ativar `unattended-upgrades` e instalar Docker e Caddy.
+   - Na Azure, quem bloqueia portas primeiro é o **NSG**; o `ufw` vem desligado no Ubuntu, por isso o cloud-init precisa ligá-lo. As duas camadas devem liberar as mesmas portas.
 4. **`infra/outputs.tf`**: IP público e o comando `ssh` pronto.
-5. **Alarme de orçamento** (`azurerm_consumption_budget_resource_group`, como no `infra/GUIA.md`, ou pelo portal): avisos em 50%, 80% e 100%.
+5. **Alarme de orçamento** (`azurerm_consumption_budget_resource_group`, como no `infra/GUIA.md`, ou pelo portal), em torno de R$ 70 por mês, com avisos em 50%, 80% e 100%. Confirme antes se a assinatura Student permite Budgets; se não permitir, acompanhe o saldo em Cost Management → Credits toda semana.
 6. `terraform fmt`, `validate`, `plan` e `apply`. Faça backup do `terraform.tfstate` **fora** do repositório.
 
-**PRONTO QUANDO:** `ssh usuario@<ip>` funciona, `docker --version` e `caddy version` respondem na VM, e o alarme de orçamento existe.
+**PRONTO QUANDO:** `ssh usuario@<ip>` funciona, `docker --version` e `caddy version` respondem na VM, `swapon --show` mostra o swap, `sudo ufw status` mostra só 22/80/443, e o alarme de orçamento existe (ou o acompanhamento manual está no calendário).
 
 ### 0.B Repositório
 
@@ -105,12 +109,12 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 ### 0.E CI no GitHub Actions
 
 1. `ci.yml` em PR e em push na `main`: `fmt`, `clippy`, `test`, `cargo audit` (e `cargo deny` quando houver um `deny.toml`).
-2. Imagem **linux/arm64** publicada no `ghcr.io`, com as tags `sha-<commit>` e `latest`.
-   - Recomendação: runner **`ubuntu-24.04-arm`** (grátis em repositório público, compila nativo). Plano B: `cargo-zigbuild`. Último recurso: QEMU.
+2. Imagem **multi-arch** (`linux/arm64` e `linux/amd64`) publicada no `ghcr.io`, com as tags `sha-<commit>` e `latest`. O arm64 é para a VM atual; o amd64 serve para a migração (e2-micro, x86) e para rodar localmente.
+   - Recomendação: runner **`ubuntu-24.04-arm`** para o arm64 (grátis em repositório público, compila nativo; confirmar) e `ubuntu-latest` para o amd64, juntando as duas num manifesto. Plano B: `cargo-zigbuild` para os dois. Último recurso: QEMU.
 3. Cache com `Swatinem/rust-cache`.
 4. Ligar a proteção da `main` exigindo o CI.
 
-**PRONTO QUANDO:** o CI de um PR fica verde e o ghcr.io tem a imagem arm64.
+**PRONTO QUANDO:** o CI fica verde e o ghcr.io tem a imagem com as duas arquiteturas (`docker manifest inspect` mostra arm64 e amd64).
 
 ### 0.F Caddy, domínio e HTTPS
 
@@ -131,7 +135,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 1. **Decidir o modelo.** O NSG só libera SSH para o seu IP, então o GitHub Actions não consegue entrar na VM.
    - **Pull na VM** *(recomendado)*: um systemd timer checa o ghcr.io a cada minuto, ou usa-se o Watchtower. O GitHub não precisa de nenhum acesso à VM.
-   - Push por SSH (o que o `CLAUDE.md` prevê hoje): exige liberar as faixas de IP do GitHub ou usar Tailscale.
+   - Push por SSH: exige liberar as faixas de IP do GitHub ou usar Tailscale. Descartado no `CLAUDE.md`, que já descreve o pull.
 2. `deploy/docker-compose.yml` para o app (o Caddy fica no host).
 3. `deploy.sh`: baixa a imagem nova, grava a tag anterior em `previous_tag`, sobe a nova e checa `/health`. Se falhar, volta sozinho.
 4. **Testar o rollback de propósito** com uma versão quebrada.
@@ -142,6 +146,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 ## 5. Item 1 — Banco conectado (1-2 dias)
 
+- **Antes de criar o banco:** confirmar as regiões do Neon Free e criar o projeto na mais próxima da VM (ver seção 3).
 - SQLx com a `DATABASE_URL` por variável de ambiente, nunca no código.
 - Pool com `acquire_timeout` de ~10 s e uma retentativa, por causa da pausa do Neon.
 - Primeira migração, rodando automaticamente no deploy.
@@ -253,7 +258,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 ## 15. Cuidados gerais
 
-- **Custos:** a meta é R$ 0, exceto o domínio depois do primeiro ano. Alarme de orçamento sempre. O crédito da Azure tem data para acabar.
+- **Custos:** a meta é R$ 0 em dinheiro, exceto o domínio depois do primeiro ano. O servidor **consome** o crédito da Azure (~R$ 65 por mês ligado 24/7), então ele não é grátis: alarme de orçamento sempre, `az vm deallocate` quando não usar, e migração planejada antes de 16/11/2027.
 - **Segredos:** nunca no repositório; só em variáveis de ambiente e nos *secrets* do GitHub. Se um segredo vazar no Git, apagar o arquivo não basta: troque o segredo.
 - **Dados de terceiros:** guarde o mínimo (só o e-mail). Tenha exclusão de conta. Em testes, use dados falsos.
 
@@ -261,10 +266,13 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 | Decisão | Status |
 |---|---|
-| Hospedagem | ✅ Azure for Students (`westus2`, Arm64) |
+| Hospedagem | ✅ Azure for Students (`westus2`, `Standard_B2pts_v2`, Arm64, 1 GB) |
+| Plano de saída | ⏳ Google Cloud e2-micro (candidato) — antes de 16/11/2027 |
 | Frameworks ou tudo à mão | ✅ Frameworks maduros (Axum, SQLx, Askama, `tower-sessions`, `fsrs`) |
-| Build ARM | ⏳ runner `ubuntu-24.04-arm` (recomendado) ou `cargo-zigbuild` — item 0.E |
-| Modelo de deploy | ⏳ pull na VM (recomendado) ou push por SSH — item 0.G |
+| Imagem | ✅ multi-arch (`linux/arm64` e `linux/amd64`) |
+| Build multi-arch | ⏳ runner `ubuntu-24.04-arm` + `ubuntu-latest` (recomendado) ou `cargo-zigbuild` — item 0.E |
+| Modelo de deploy | ⏳ pull na VM (recomendado; confirmar) — item 0.G |
+| Região do Neon | ⏳ a mais próxima da VM (provavelmente `us-west-2`) — item 1 |
 | Askama ou Maud | ⏳ rascunho: Askama — item 0.C/2 |
 | Resposta de referência | ⏳ rascunho: opcional — item 3 |
 | Fuso do lembrete | ⏳ cadastro ou navegador — item 5 |

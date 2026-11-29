@@ -22,7 +22,7 @@ Regras desse modo de trabalho:
 - Sempre manter a imagem anterior disponível para **voltar atrás** rapidamente se o deploy der errado.
 - Antes de ter usuários reais: dados de teste. Depois: backup antes de migrações destrutivas.
 - Funcionalidade incompleta fica escondida (rota não linkada ou flag simples), nunca quebra o que já funciona.
-- Hospedagem: **Azure for Students** (plano B escolhido), VM Arm64 provisionada com Terraform em `infra/`. Plano de execução em `docs/PROXIMOS_PASSOS.md`.
+- Hospedagem: **Azure for Students**, VM `Standard_B2pts_v2` (Arm64, 1 GB) em `westus2`, provisionada com Terraform em `infra/`. O crédito (~R$ 548, validade até 16/11/2027) é consumido, não é grátis: ligada 24/7 dura ~8 meses. Plano de saída: Google Cloud e2-micro (x86, grátis). Guia: `infra/GUIA.md`. Plano de execução em `docs/PROXIMOS_PASSOS.md`.
 
 ## 3. Escopo do MVP (v1)
 
@@ -60,6 +60,7 @@ crates/
     migrations/            # SQLx
     templates/             # Askama
 docs/adr/                  # decisões de arquitetura
+infra/                     # Terraform da Azure e GUIA.md (fora do workspace Cargo)
 ```
 
 Contrato de um módulo (esboço; só o módulo `generic` existe no MVP, mas a trait já deve existir):
@@ -93,20 +94,37 @@ Regras de arquitetura:
 - Validação: `serde` + `validator`. Erros: `thiserror` (bibliotecas) e `anyhow` (binário). Logs: `tracing`.
 - E-mail: Resend (API HTTP via `reqwest`) ou SMTP com `lettre`.
 - Testes: `cargo test`, `#[sqlx::test]` para banco, e Playwright para o fluxo ponta a ponta.
-- CI: GitHub Actions. Entrega: Docker multi-stage, imagem `linux/arm64`.
+- CI: GitHub Actions. Entrega: Docker multi-stage, imagem multi-arch (`linux/arm64` e `linux/amd64`).
 
-## 6. Custos (meta: R$ 0, exceto o domínio depois do primeiro ano)
+### Performance (bem feito, sem truques)
+
+Meta: um app que performa bem com práticas de produção, sem trocar manutenção por pontos de benchmark.
+
+Fazer:
+- Pool de conexões dimensionado para a VM (poucas conexões; o Neon limita conexões), statements preparados (o SQLx já faz), índices certos e conferidos com `EXPLAIN`.
+- Servir direto pelo Axum atrás do Caddy; sem camadas de middleware desnecessárias.
+- Imagem Docker enxuta; o app deve caber com folga em 1 GB (a VM também roda Docker, Caddy e o sistema).
+- **Medir antes de otimizar:** testes de carga com k6 e metas de p95/p99 documentadas; registrar o resultado em um ADR.
+- Batching de escrita só se a medição apontar gargalo.
+
+Não fazer:
+- Parser HTTP ou JSON próprio, `io_uring`, `unsafe` para ganhar velocidade.
+- Afrouxar durabilidade (por exemplo, fsync desligado) para ganhar velocidade.
+
+## 6. Custos (meta: R$ 0 em dinheiro; o servidor consome o crédito da Azure)
 
 | Peça | Opção gratuita | Observações (verificar antes de depender) |
 |---|---|---|
-| Servidor | Azure for Students (VM `Standard_B2pls_v2`, Arm64, `westus2`) | Crédito por 12 meses, sem cartão. Anotar a data de fim do crédito. Alternativa: Oracle Always Free (VM ARM, capacidade instável). |
-| Banco | Neon Free | 1 GB por projeto e 100 CU-horas/mês; suspende após 5 min ocioso (primeira consulta ~centenas de ms mais lenta, aceitável). Branches por PR úteis para testes. Plano B: Postgres em Docker na própria VM, com `pg_dump` diário para fora dela. |
+| Servidor | Azure for Students (VM `Standard_B2pts_v2`, Arm64, 1 GB, `westus2`) | Crédito de ~R$ 548 (~US$ 100), validade até **16/11/2027**, cobrança em reais. VM ~R$ 33 por mês + disco e IP ~R$ 32 por mês (estimativa): ~R$ 65 por mês, ~8 meses ligada 24/7. Desligar com `az vm deallocate` quando não usar; disco e IP continuam cobrando. Plano de saída: Google Cloud e2-micro (grátis, x86). A Oracle Always Free não está disponível para quem não tem CNPJ (o cadastro exige empresa). |
+| Banco | Neon Free | 1 GB por projeto e 100 CU-horas/mês; suspende após 5 min ocioso (primeira consulta ~centenas de ms mais lenta, aceitável). Branches por PR úteis para testes. Criar o projeto na região **mais próxima da VM** (EUA, perto de Oregon; confirmar as regiões disponíveis), porque a latência VM↔banco pesa mais que a latência até o usuário. Plano B: Postgres em Docker na própria VM **exige um tamanho maior** (`B2pls_v2`, 4 GB, ~R$ 132 por mês), o que gasta o crédito em ~3 meses; avaliar outro Postgres gratuito antes. |
 | E-mail | Resend Free | 3.000 e-mails/mês e 100/dia, 1 domínio. Equivale a ~100 pessoas recebendo lembrete diário. |
 | Domínio | Pack de estudante do GitHub | 1 ano grátis por parceiros (ex.: .me, .tech). Conferir a oferta atual. Depois, domínios custam algo como R$ 40-60/ano. |
 | HTTPS | Caddy na VM (Let's Encrypt) | Automático. |
 | CI | GitHub Actions | Gratuito em repositório público. |
 
 Regras: nunca ligar cartão em um provedor sem alarme de orçamento. Não colocar dados reais de terceiros em ambientes de teste.
+- Acompanhar o saldo do crédito em Cost Management → Credits e o gasto em Cost analysis. Criar um alerta de orçamento (em torno de R$ 70 por mês), se a assinatura Student permitir Budgets.
+- Marcar no calendário: aviso 30 dias antes de o crédito acabar, para migrar (ver `docs/adr/`).
 
 ## 7. Modelo de dados (rascunho)
 
@@ -150,6 +168,9 @@ A resposta é opcional. Mostrar uma pré-visualização antes de salvar. O parse
 - `cargo audit` e `cargo deny` no CI.
 - Mudanças em `auth/`: escrever testes e explicar o que mudou.
 - Dados pessoais mínimos (só e-mail). Rota de exclusão de conta (LGPD).
+- Infra: SSH só com chave (sem senha) e liberado no NSG apenas para o IP do dono; 80/443 abertos; todo o resto fechado. `ufw` ligado na VM.
+- Nunca versionar `*.tfstate*`, `*.tfvars` com segredos nem `*.pem` (já no `.gitignore` de `infra/`). O `subscription_id` não é segredo, mas não vale divulgar sem necessidade.
+- Antes de qualquer `terraform apply`, ler o `plan` completo; atenção a `destroy` e `forces replacement`.
 
 ## 10. Plano em mini-projetos (online desde o dia 1; com AI; estimativa para Rust, ~1,3-1,5x o equivalente em TypeScript)
 
@@ -157,7 +178,7 @@ Cada mini-projeto termina **em produção**, com algo que dá para ver no site.
 
 | # | Entrega (já online ao final) | Dias |
 |---|---|---|
-| 0 | Esqueleto no ar: workspace Cargo, rota `/health` e página inicial, Docker arm64, VM Azure (Terraform), Caddy com HTTPS, domínio, CI (fmt, clippy, test) e deploy automático no push para a `main` | 3-4 |
+| 0 | Esqueleto no ar: workspace Cargo, rota `/health` e página inicial, Docker multi-arch, VM Azure (Terraform), Caddy com HTTPS, domínio, CI (fmt, clippy, test) e deploy automático no push para a `main` | 3-4 |
 | 1 | Banco conectado: Neon, migrações SQLx rodando no deploy, `/health` checando o banco | 1-2 |
 | 2 | Auth: cadastro, login, logout, sessão, CSRF, rate limit | 3-4 |
 | 3 | Itens e perguntas: CRUD, parser de colagem em massa e pré-visualização | 4 |
@@ -169,14 +190,14 @@ Cada mini-projeto termina **em produção**, com algo que dá para ver no site.
 | 9 | Portfólio: README, diagrama, ADRs, vídeo curto de demo | 1 |
 
 Detalhamento do item 0 (esqueleto no ar), nesta ordem:
-1. Provisionar a VM Arm64 na Azure com Terraform (`infra/`), com alarme de orçamento.
+1. Provisionar com Terraform (`infra/`): resource group, rede, IP público estático, NSG (SSH só do IP do dono; 80/443 abertos), VM `Standard_B2pts_v2` com Ubuntu 24.04 arm64, e alerta de orçamento (se Budgets funcionar na assinatura Student).
 2. Criar o repositório no GitHub (público), com `.gitignore` (incluindo `.env`), `.env.example`, `.gitattributes`, README inicial e proteção da `main` exigindo o CI.
 3. Workspace Cargo com Axum: página inicial e rota `/health`, com testes.
 4. `Dockerfile` multi-stage que gera a imagem final enxuta.
-5. Workflow do CI: `fmt`, `clippy`, `test`, `audit`; e build da imagem `linux/arm64` publicada no ghcr.io.
-6. Na VM: instalar Docker e Caddy (via cloud-init), com as portas 80 e 443 liberadas no NSG (e no `ufw`, se ele for ligado).
+5. Workflow do CI: `fmt`, `clippy`, `test`, `audit`; e build da imagem **multi-arch (`linux/arm64` e `linux/amd64`)** publicada no ghcr.io. A VM usa arm64, e a migração futura para a e2-micro do Google (x86) já fica pronta.
+6. Na VM (via cloud-init): criar um **swap de 1–2 GB** (a VM tem 1 GB de RAM), ligar o `ufw`, ativar atualizações automáticas de segurança, instalar Docker e Caddy; portas 80 e 443 liberadas no NSG e no `ufw`.
 7. Domínio: apontar o DNS para o IP da VM e confirmar o certificado HTTPS automático.
-8. Deploy automático: após o CI passar na `main`, o workflow entra na VM por SSH (chave em *GitHub Actions secrets*), baixa a imagem nova e reinicia o contêiner, **mantendo a tag anterior** para rollback.
+8. Deploy automático por **pull**: após o CI passar na `main`, ele publica a imagem no ghcr.io; a VM busca a imagem nova (timer do systemd ou Watchtower) e reinicia o contêiner, **mantendo a tag anterior** para rollback. Assim o NSG não precisa liberar SSH para o GitHub Actions (que não tem IP fixo).
 9. Verificar `https://<domínio>/health` no ar.
 
 Primeira meta: terminar do 0 ao 5 (~18-22 dias) e usar de verdade por uma semana antes de ir adiante. O item 0 é o mais trabalhoso por reunir infra pela primeira vez, mas é o que mais ensina e o que torna todo o resto mais rápido.
@@ -206,25 +227,28 @@ Depois do MVP (ideias, não comprometidas): módulo de chinês (hanzi/pinyin, to
 - Em partes de segurança e de SRS, explicar com mais detalhe.
 - Em caso de dúvida de produto (por exemplo: a resposta de referência é obrigatória?), perguntar em vez de assumir.
 - Não mexer em `srs-core` para acomodar um módulo específico. Se parecer necessário, parar e discutir.
+- **Terraform:** nunca rodar `terraform apply` nem `terraform destroy` sem eu pedir. Mostrar o `plan` e explicar o que ele cria, altera ou destrói. Uma coisa de cada vez (rede, depois VM, depois o resto). Explicar cada bloco novo, porque o objetivo é aprender. Informar o custo mensal estimado em reais de qualquer recurso novo. Não mexer em `infra/` sem avisar, e nunca commitar o estado (`*.tfstate*`).
 
-## 13. Ambiente de desenvolvimento (Windows + WSL2, x86)
+## 13. Ambiente de desenvolvimento (Arch Linux, x86)
 
-Máquina de desenvolvimento: **Windows com WSL2 (Ubuntu), x86**. Produção: **VM ARM (arm64) na Azure**. Por isso, o código é o mesmo, mas o **binário de produção é gerado pelo CI**, nunca na minha máquina.
+Máquina de desenvolvimento: **Arch Linux nativo, x86_64** (zsh). Produção: **VM ARM (arm64) na Azure**. Por isso, o código é o mesmo, mas o **binário de produção é gerado pelo CI**, nunca na minha máquina.
 
 Regras do ambiente:
-- Tudo acontece **dentro do WSL**: Rust, Git, Docker CLI, VS Code (extensão WSL) e Claude Code.
-- O repositório fica no sistema de arquivos do WSL (ex.: `~/projetos/<nome>`), **nunca em `/mnt/c`** (builds de Rust ficam muito mais lentos).
-- `.gitattributes` com `* text=auto eol=lf`, para evitar problemas de fim de linha entre Windows e Linux.
-- Chave SSH e configuração do Git criadas dentro do WSL.
-- Docker: Docker Desktop com integração WSL2 (ou Docker Engine no WSL). Usado para o Postgres local e para conferir a imagem.
+- O repositório fica em `~/Projects/SRS`.
+- Pacotes do sistema pelo `pacman` (repositório `extra`). Rust pelo `rustup` (não o pacote `rust` do Arch), para fixar a versão e ter `clippy`/`rustfmt` iguais aos do CI.
+- `.gitattributes` com `* text=auto eol=lf`, para manter fim de linha LF para quem clonar em outro sistema.
+- Docker Engine nativo (pacote `docker` + `docker-buildx` + `docker-compose`), com o serviço do systemd ligado. Usado para o Postgres local e para conferir a imagem.
+- Arch é *rolling release*: antes de investigar um erro estranho de build, conferir se não foi uma atualização recente (`pacman -Syu` e `rustup update`).
 - Desenvolvimento no dia a dia: `cargo run` direto em x86. Não depender de emulação ARM localmente.
 
-Ferramentas a instalar: `rustup` (stable, com `clippy` e `rustfmt`), `sqlx-cli`, `cargo-audit`, `cargo-deny`, `cargo-watch` (opcional), `git`, `gh`, Docker.
+Ferramentas a instalar: `rustup` (stable, com `clippy` e `rustfmt`), `sqlx-cli`, `cargo-audit`, `cargo-deny`, `cargo-watch` (opcional), `git`, `gh`, Docker, `terraform`, `azure-cli`. Passo a passo de instalação em `infra/GUIA.md` (seção 0).
 
 Build para ARM (ordem de preferência, decidir no item 0):
 1. Runner arm64 do GitHub Actions, compilando nativo (se estiver gratuito para o repositório).
 2. `cargo-zigbuild` cross-compilando de x86 para `aarch64-unknown-linux-gnu` no CI.
 3. `docker buildx` com QEMU (mais lento, serve como último recurso).
+
+Independente da opção escolhida, o CI deve publicar **imagem multi-arch** (`linux/amd64` e `linux/arm64`), para poder migrar para uma VM x86 (Google Cloud e2-micro) sem refazer o build.
 
 Cuidados de portabilidade:
 - Preferir crates em Rust puro. Usar `rustls`, nunca OpenSSL. Conferir com `cargo tree -i openssl-sys` que nada o puxa.
@@ -241,6 +265,10 @@ audit:      cargo audit
 db migrate: sqlx migrate run
 sqlx cache: cargo sqlx prepare --workspace     # atualizar antes de commitar queries novas
 job:        cargo run -p app -- send-reminders
+infra:      cd infra && terraform fmt && terraform validate && terraform plan
+infra apply: terraform apply        # só com o plan revisado
+vm off:     az vm deallocate -g <grupo> -n <vm>   # para a cobrança da VM (disco e IP continuam)
+vm on:      az vm start -g <grupo> -n <vm>
 ```
 
 (ajustar após o setup)
@@ -251,7 +279,9 @@ Já decidido: hospedagem na Azure for Students; usar crates maduros (Argon2 + `t
 
 - Resposta de referência obrigatória ou opcional? (rascunho: opcional)
 - Lembrete uma vez por dia ou também um resumo semanal?
-- Deploy: pull na VM (timer/Watchtower) ou push por SSH? O NSG só libera SSH para o IP do dono.
+- Deploy: **pull** na VM (timer ou Watchtower) está recomendado, porque o NSG só libera SSH para o IP do dono e o GitHub Actions não tem IP fixo. Confirmar.
+- Região do Neon: perto da VM (EUA, perto de Oregon). Confirmar as regiões disponíveis.
+- Para onde migrar quando o crédito da Azure acabar (Google Cloud e2-micro é o candidato; a e2-micro é x86 e tem 1 GB).
 - Fuso e horário do lembrete: escolhidos no cadastro ou detectados pelo navegador?
 - Askama ou Maud para templates?
-- Build ARM: runner arm64 do GitHub (se gratuito) ou `cargo-zigbuild`?
+- Build multi-arch: runner arm64 do GitHub (se gratuito) para o arm64 e build normal para o amd64, ou `cargo-zigbuild` para os dois?
