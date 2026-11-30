@@ -111,12 +111,12 @@ Não fazer:
 - Parser HTTP ou JSON próprio, `io_uring`, `unsafe` para ganhar velocidade.
 - Afrouxar durabilidade (por exemplo, fsync desligado) para ganhar velocidade.
 
-## 6. Custos (meta: do próprio bolso, só um pagamento único de US$ 5 na ativação; o IPv4 sai do crédito mensal do Google AI Pro)
+## 6. Custos (meta: R$ 0 do próprio bolso, sem pagamento de ativação; o IPv4 sai do crédito mensal do Google AI Pro)
 
 | Peça | Opção gratuita | Observações (verificar antes de depender) |
 |---|---|---|
 | Servidor | Google Cloud `e2-micro` (x86_64, 1 GB, `us-east1`) | Free tier: horas de uma `e2-micro` por mês, 30 GB de disco **padrão** (`pd-standard`) e 1 GB de saída de rede a partir da América do Norte (exceto China e Austrália). Uma segunda VM não é grátis. |
-| IPv4 público | Crédito do Google AI Pro (US$ 10/mês) | ~US$ 3,65/mês em uso (US$ 0,005/h). IP reservado e não anexado custa mais: reservar só junto com a VM e liberar se ela for apagada. O crédito precisa ser resgatado (Developer Program + conta de faturamento) e cada parcela vence em 1 ano. Conferir no faturamento se ele abate o Compute Engine. |
+| IPv4 público | Crédito do Google AI Pro (US$ 10/mês) | ~US$ 3,65/mês em uso (US$ 0,005/h). IP reservado e não anexado custa mais: reservar só junto com a VM e liberar se ela for apagada. O crédito precisa ser resgatado (Developer Program + conta de faturamento) e cada parcela vence em 1 ano. Em 29/11/2026, Billing → Credits mostrava o escopo como "all of Google Cloud Platform and Google Maps APIs", o que inclui o Compute Engine. Falta conferir, no primeiro relatório de faturamento, qual crédito (teste grátis ou AI Pro) é consumido primeiro. |
 | Banco | Neon Free | 1 GB por projeto e 100 CU-horas/mês; suspende após 5 min ocioso (primeira consulta ~centenas de ms mais lenta, aceitável). Branches por PR úteis para testes. Criar o projeto na região **mais próxima da VM** (provavelmente AWS `us-east-1`, N. Virginia; confirmar no plano Free), porque a latência VM↔banco pesa mais que a latência até o usuário. |
 | E-mail | Resend Free | 3.000 e-mails/mês e 100/dia, 1 domínio. Equivale a ~100 pessoas recebendo lembrete diário. |
 | Domínio | Pack de estudante do GitHub | 1 ano grátis por parceiros (ex.: .me, .tech). Conferir a oferta atual. Depois, domínios custam algo como R$ 40-60/ano. |
@@ -126,6 +126,8 @@ Não fazer:
 Regras: nunca ligar cartão em um provedor sem alarme de orçamento. Não colocar dados reais de terceiros em ambientes de teste.
 - Acompanhar o gasto e o saldo do crédito em Billing (Reports e Credits). Criar um orçamento de US$ 5/mês com alertas, calculado **sem descontar os créditos**. O alerta só avisa; não limita o gasto.
 - Se a assinatura do Google AI Pro acabar, a VM continua no free tier, mas o IPv4 passa a ser cobrado.
+- Não existe pagamento obrigatório de US$ 5: esse pré-pagamento é só da Gemini API (AI Studio). Ele não paga a VM e não é exigido para resgatar o crédito (confirmado em 29/11/2026).
+- A conta de faturamento está no **teste grátis** (US$ 300, expira em 28/02/2027). Fazer o **Upgrade** para conta paga antes dessa data, senão os recursos são parados e depois apagados. Com a conta paga, o que passar dos créditos e do free tier vai para o cartão.
 
 ## 7. Modelo de dados (rascunho)
 

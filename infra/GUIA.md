@@ -4,6 +4,22 @@ Como provisionar, com Terraform, a VM pequena que hospeda o site. As decisões e
 
 ---
 
+## Progresso (atualizado em 29/11/2026)
+
+Você está aqui: **a parte de contas do Google (seção 2) está feita, menos ligar a API.** O próximo passo é preparar o computador (seção 0) e depois ligar a API e rodar o `terraform plan` (seções 2.4 e 4).
+
+- [x] Conta de faturamento criada no **teste grátis** (US$ 300, ~R$ 1.830, expira em 28/02/2027) e projeto criado pelo próprio teste.
+- [x] Orçamento `Srs-5dol` criado: R$ 30 por mês (~US$ 5), alertas em 50%, 90% e 100%, sem descontar créditos (seção 2, passo 2).
+- [x] Perfil no Google Developer Program e crédito do AI Pro resgatado (R$ 61,02, validade até 28/11/2027), com "Always use this billing account" marcado (seção 2, passo 3).
+- [x] Billing → Credits conferido: o escopo do crédito inclui todo o Google Cloud, então cobre o IPv4.
+- [ ] Seção 0: preparar o Arch (pacotes, Rust, Docker, Git/GitHub, `gcloud` e os dois logins).
+- [ ] Seção 2, passo 4: ligar a API do Compute Engine.
+- [ ] Seção 4: criar o `terraform.tfvars`, rodar `init`, `validate` e `plan`, e só então aplicar a rede.
+- [ ] Seções 6 e 7: criar o `vm.tf` e o `cloud-init.yaml` (ainda não existem no repositório).
+- [ ] **Prazo:** fazer o Upgrade para conta paga antes de 28/02/2027 (ver seção 2, passo 1).
+
+---
+
 ## 1. Visão geral
 
 - **Google Cloud** é a nuvem; a **VM** é o servidor; o **Terraform** cria os recursos descritos nos arquivos `.tf`.
@@ -160,7 +176,7 @@ O `terraform.tfstate` registra o que o Terraform criou. Ele não vai para o Git.
 
 Tudo isto vem **antes** do primeiro `apply`.
 
-1. Criar o projeto e ligá-lo a uma conta de faturamento (o free tier exige uma). Se a conta estiver no teste grátis, confira o que acontece com os recursos quando ele acabar.
+1. Criar o projeto e ligá-lo a uma conta de faturamento (o free tier exige uma). A conta nova começa no [teste grátis](https://docs.cloud.google.com/free/docs/free-cloud-features) (US$ 300 por 90 dias). Se ele acabar sem o **Upgrade** para conta paga, os recursos são parados e, depois de 30 dias de carência, apagados. Com o Upgrade, os recursos continuam, o crédito que sobrar vale até o fim do prazo original e o free tier permanece; o que passar disso vai para o cartão, então mantenha o orçamento.
    ```bash
    gcloud projects create <PROJECT_ID>
    gcloud config set project <PROJECT_ID>
@@ -169,10 +185,10 @@ Tudo isto vem **antes** do primeiro `apply`.
    gcloud auth application-default set-quota-project <PROJECT_ID>
    ```
 2. **Orçamento** (Billing → Budgets & alerts), logo depois de ligar o cartão: US$ 5 por mês, alertas em 50%, 90% e 100%. Desmarque os créditos no cálculo; senão o crédito esconde o gasto. O alerta só avisa.
-3. **Pagamento único e crédito do AI Pro:**
-   - Fazer o pagamento de **US$ 5**, com a **recarga automática desligada** para não repetir. A [documentação de faturamento da Gemini API](https://ai.google.dev/gemini-api/docs/billing) pede um pré-pagamento mínimo de US$ 5 em contas novas e saldo próprio para usar créditos promocionais nesse plano. Ela trata da Gemini API: não presuma que esses US$ 5 pagam a VM, nem que o free tier os exige. Antes de pagar, leia as condições na tela (validade e reembolso).
+3. **Crédito do AI Pro (sem pagamento de US$ 5):**
+   - Não é preciso pagar nada para resgatar o crédito. O pré-pagamento mínimo de US$ 5 da [documentação de faturamento da Gemini API](https://ai.google.dev/gemini-api/docs/billing) vale só para usar a Gemini API (AI Studio): o saldo não paga o Compute Engine nem é exigido pelo free tier. Confirmado na prática em 29/11/2026, quando o crédito foi resgatado sem esse pagamento. Só faça o pré-pagamento se for usar a Gemini API.
    - Criar o perfil no Google Developer Program, resgatar o crédito na página de [benefícios](https://developers.google.com/profile/help/benefits) e marcar "Always use this billing account" (senão o resgate é manual todo mês). Cada parcela vence em 1 ano.
-   - Em Billing → Credits, conferir o escopo: as páginas do programa não citam o Compute Engine pelo nome.
+   - Em Billing → Credits, conferir o escopo. Em 29/11/2026 ele aparecia como "all of Google Cloud Platform and Google Maps APIs", o que inclui o Compute Engine (as páginas do programa não o citam pelo nome, por isso vale conferir na sua conta). Com dois créditos na conta (teste grátis e AI Pro), a ordem de consumo não está documentada: veja em Credits qual saldo diminui.
 4. Ligar a API:
    ```bash
    gcloud services enable compute.googleapis.com

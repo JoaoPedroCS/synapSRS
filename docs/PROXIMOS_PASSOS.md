@@ -10,13 +10,15 @@ Convenções:
 
 ---
 
-## 1. Estado atual (28/11/2026)
+## 1. Estado atual (29/11/2026)
 
 - [x] Hospedagem decidida: **Google Cloud**, VM `e2-micro` (x86_64, 1 GB) em **`us-east1`** (Carolina do Sul). Substitui a Azure ([ADR 0004](adr/0004-hospedagem-google-cloud.md)).
 - [x] Custo esperado: só o IPv4 público (~US$ 3,65 por mês), dentro do crédito de US$ 10 por mês do Google AI Pro.
 - [x] Terraform: `main.tf`, `variables.tf` e `network.tf` (VPC, sub-rede e firewall) reescritos para o Google Cloud. `validate` passa; **nada foi aplicado**.
 - [ ] Terraform: faltam a VM, o IP estático e os outputs.
-- [ ] Google Cloud: criar o projeto, ligar o faturamento, resgatar o crédito e criar o alerta de orçamento.
+- [x] Google Cloud: teste grátis ativo, projeto criado, alerta de orçamento (R$ 30 por mês) e crédito do AI Pro resgatado e conferido em Billing → Credits.
+- [ ] Google Cloud: ligar a API do Compute Engine.
+- [ ] **Prazo:** fazer o Upgrade para conta paga antes de 28/02/2027, quando o teste grátis termina.
 - [ ] Azure: o grupo `rg-portfolio` pode ainda existir. Conferir no portal que está vazio e apagá-lo.
 - [x] Repositório: branch `main` e `README.md`.
 - [x] Decisão: **usar frameworks maduros** (Axum, SQLx, Askama, `tower-sessions`, `fsrs`), conforme o `CLAUDE.md`.
@@ -46,13 +48,13 @@ Convenções:
 
 - [ ] **GitHub Student Developer Pack** (education.github.com/pack). A aprovação pode levar dias. Dá direito a um domínio grátis por 1 ano.
 - [ ] **Google Cloud: VM grátis e crédito de US$ 10 por mês** (o próximo passo da infra; detalhes em [`infra/GUIA.md`, seção 2](../infra/GUIA.md#2-preparar-o-google-cloud)). Faça na ordem:
-  - [ ] Entrar no [console do Google Cloud](https://console.cloud.google.com) com a mesma conta Google que assina o AI Pro.
-  - [ ] Criar o projeto e uma conta de faturamento com cartão.
-  - [ ] **Logo em seguida**, criar o orçamento de US$ 5 por mês, sem descontar créditos.
-  - [ ] Fazer o pagamento único de **US$ 5**, com a **recarga automática desligada**.
-  - [ ] Conferir que a conta de faturamento está ativa e sem pendências (exigência do free tier).
-  - [ ] Criar o perfil no Google Developer Program, resgatar o crédito de US$ 10 na conta de faturamento do projeto e marcar "Always use this billing account".
-  - [ ] Em Billing → Credits, conferir que o crédito apareceu, a validade e se o escopo inclui o Compute Engine.
+  - [x] Entrar no [console do Google Cloud](https://console.cloud.google.com) com a mesma conta Google que assina o AI Pro.
+  - [x] Criar o projeto e uma conta de faturamento com cartão (feito pelo teste grátis).
+  - [x] **Logo em seguida**, criar o orçamento de R$ 30 por mês (~US$ 5), sem descontar créditos.
+  - [x] ~~Fazer o pagamento único de US$ 5~~ **Não é necessário:** esse pré-pagamento é só da Gemini API (AI Studio). O crédito foi resgatado sem ele.
+  - [x] Conferir que a conta de faturamento está ativa e sem pendências (exigência do free tier).
+  - [x] Criar o perfil no Google Developer Program, resgatar o crédito na conta de faturamento do projeto e marcar "Always use this billing account".
+  - [x] Em Billing → Credits, conferir que o crédito apareceu (R$ 61,02, validade até 28/11/2027) e que o escopo inclui o Compute Engine.
   - [ ] Ligar a API do Compute Engine. A VM só entra no free tier se for `e2-micro`, em `us-east1`, com disco `pd-standard` de até 30 GB (item 0.A).
   - **PRONTO QUANDO:** o orçamento existe, o crédito aparece em Billing → Credits e a API está ligada.
   - Opções se o free tier mudar: Hetzner, Contabo ou Vultr (pagos e baratos).
@@ -264,7 +266,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 ## 15. Cuidados gerais
 
-- **Custos:** a meta é não gastar do próprio bolso além do pagamento único de US$ 5 na ativação e do domínio depois do primeiro ano. O IPv4 sai do crédito do AI Pro; sem a assinatura, você paga por ele. Acompanhe o faturamento e mantenha o alerta, que avisa mas não limita o gasto.
+- **Custos:** a meta é não gastar do próprio bolso além do domínio depois do primeiro ano. Não há pagamento de ativação: o pré-pagamento de US$ 5 é só da Gemini API. O IPv4 sai do crédito do AI Pro; sem a assinatura, você paga por ele. A conta está no teste grátis até 28/02/2027: faça o Upgrade antes disso, senão os recursos são parados. Acompanhe o faturamento e mantenha o alerta, que avisa mas não limita o gasto.
 - **Segredos:** nunca no repositório; só em variáveis de ambiente e nos *secrets* do GitHub. Se um segredo vazar no Git, apagar o arquivo não basta: troque o segredo.
 - **Dados de terceiros:** guarde o mínimo (só o e-mail). Tenha exclusão de conta. Em testes, use dados falsos.
 

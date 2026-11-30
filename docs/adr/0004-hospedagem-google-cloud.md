@@ -16,4 +16,4 @@
 - Só IPv6: evitaria o IPv4, mas visitantes sem IPv6 precisariam de um proxy e o download da imagem do ghcr.io poderia falhar.
 - Manter a imagem multi-arch: facilitaria voltar para ARM, com um CI mais lento.
 
-**Consequências.** 1 GB de RAM, com CPU compartilhada. As páginas do crédito não citam o Compute Engine pelo nome: conferir no faturamento se ele abate o IPv4. Cada parcela do crédito vence em 1 ano. Sem o AI Pro, o IPv4 passa a ser pago. Tráfego de saída acima de 1 GB/mês é cobrado. O orçamento só alerta, não limita o gasto.
+**Consequências.** 1 GB de RAM, com CPU compartilhada. As páginas do crédito não citam o Compute Engine pelo nome, mas em 29/11/2026 o escopo exibido em Billing → Credits era "all of Google Cloud Platform and Google Maps APIs", que inclui o Compute Engine; falta confirmar, no primeiro relatório de faturamento, que o IPv4 foi abatido. Cada parcela do crédito vence em 1 ano. Sem o AI Pro, o IPv4 passa a ser pago. Tráfego de saída acima de 1 GB/mês é cobrado. O orçamento só alerta, não limita o gasto.
