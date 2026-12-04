@@ -10,28 +10,154 @@ Convenções:
 
 ---
 
-## 1. Estado atual (04/12/2026)
+## 1. Checklist por item (atualizado em 04/12/2026)
 
-- [x] Hospedagem decidida: **Google Cloud**, VM `e2-micro` (x86_64, 1 GB) em **`us-east1`** (Carolina do Sul). Substitui a Azure ([ADR 0004](adr/0004-hospedagem-google-cloud.md)).
-- [x] Custo esperado: só o IPv4 público (~US$ 3,65 por mês), dentro do crédito de US$ 10 por mês do Google AI Pro.
-- [x] Terraform: `main.tf`, `variables.tf` e `network.tf` (VPC, sub-rede e firewall) reescritos para o Google Cloud. `validate` passa. A rede foi aplicada em 04/12/2026 (ver item abaixo).
-- [x] Terraform: `vm.tf` (VM e IP estático), `outputs.tf` e `cloud-init.yaml` escritos e **aplicados**; VM `vm-srs` no ar (feito em 04/12/2026).
-- [x] VM: SSH funcionando e `cloud-init` conferido: `done`, x86_64, swap de 2 GB, `ufw` com 22/80/443, Docker e Caddy instalados, Caddy ativo (feito em 04/12/2026).
-- [x] 0.A: backup do `terraform.tfstate` em `~/Projects/synapSRS-infra/`, idêntico ao original (refazer após cada `apply`; falta uma segunda cópia fora do disco) (feito em 04/12/2026).
-- [ ] 0.A: conferir o faturamento (só o IPv4 cobrado, abatido pelo crédito) em Billing → Reports.
-- [x] Domínio **`synapsrs.me`** registrado e registro DNS `A` (`@`) apontando para o IP da VM. `curl -I http://synapsrs.me` respondeu `200` com `Server: Caddy` (página padrão do Caddy), o que prova DNS, firewall da VPC, `ufw` e Caddy funcionando juntos (feito em 04/12/2026). O `CNAME` de `www` aponta para `synapsrs.me.`.
-- [x] DNS: registros `A` extras do GitHub Pages apagados; só o IP da VM resolve (feito em 04/12/2026).
-- [x] 0.F: **HTTPS no ar** em `https://synapsrs.me` (`HTTP/2 200`; HTTP redireciona com `308`), com `respond` temporário; falta conferir o `www` e o cadeado no navegador (feito em 04/12/2026). Passos usados: escrever o `Caddyfile` com `synapsrs.me, www.synapsrs.me`. Por enquanto com `respond "synapSRS no ar" 200`; trocar por `reverse_proxy 127.0.0.1:3000` quando o app existir. Aplicar na VM com `sudo nano /etc/caddy/Caddyfile` e `sudo systemctl reload caddy`, e acompanhar com `sudo journalctl -u caddy -f`. Decisão pendente: editar direto na VM agora e versionar em `deploy/Caddyfile` no 0.G (sugerido), ou versionar já.
-- [x] Google Cloud: teste grátis ativo, projeto criado, alerta de orçamento (R$ 30 por mês) e crédito do AI Pro resgatado e conferido em Billing → Credits.
-- [x] Google Cloud: **projeto novo dedicado ao SRS** criado pelo terminal, dentro da organização, com nome `SRS-v0` (o ID não está neste arquivo; ver `gcloud config get-value project`). Vinculado à conta de faturamento `My Billing Account` (`billingEnabled: true`).
-- [x] Google Cloud: API do Compute Engine ligada no projeto novo, e `gcloud auth application-default login` feito (credenciais do Terraform).
-- [x] Terraform: `infra/terraform.tfvars` criado por você, `init`, `validate`, `plan` e **`apply` da rede** feitos: VPC `vpc-srs`, sub-rede `snet-app`, firewalls `allow-ssh` e `allow-web` (feito em 04/12/2026).
-- [x] `infra/.gitignore`: o padrão já está `*.pem` (conferido em 04/12/2026).
-- [ ] **Prazo:** fazer o Upgrade para conta paga antes de 28/02/2027, quando o teste grátis termina.
-- [x] Repositório: branch `main` e `README.md`.
-- [x] Decisão: **usar frameworks maduros** (Axum, SQLx, Askama, `tower-sessions`, `fsrs`), conforme o `AGENTS.md`.
-- [ ] Repositório: falta `.gitignore` na raiz, `.gitattributes` e `.env.example` (hoje só existe `infra/.gitignore`).
-- [ ] Código Rust: nada ainda.
+Cada item termina em produção. Os detalhes de cada passo estão nas seções 3 a 12.
+
+---
+
+### Item 0 — Esqueleto no ar
+
+**0.A Terraform e VM**
+- [x] Conta do Google Cloud, projeto `SRS-v0`, orçamento de R$ 30 por mês e crédito do AI Pro.
+- [x] API do Compute Engine ligada e `gcloud auth application-default login` feito.
+- [x] `terraform.tfvars`, `init`, `validate`, `plan` e `apply` da rede (feito em 04/12/2026).
+- [x] `vm.tf`, `outputs.tf` e `cloud-init.yaml` escritos e aplicados; VM `vm-srs` no ar (feito em 04/12/2026).
+- [x] SSH na VM e `cloud-init` conferido: swap, `ufw`, Docker e Caddy (feito em 04/12/2026).
+- [x] Backup do `terraform.tfstate` em `~/Projects/synapSRS-infra/` (feito em 04/12/2026).
+- [ ] Conferir o faturamento em Billing → Reports (só o IPv4 cobrado, abatido pelo crédito).
+- [ ] **Prazo:** Upgrade para conta paga antes de 28/02/2027.
+
+**0.B Repositório**
+- [x] Branch `main` e `README.md`.
+- [x] `.gitignore`, `.gitattributes` e `.env.example` na raiz (feito em 04/12/2026).
+- [ ] Repositório público (antes, conferir o histórico do Git: o *subscription ID* da Azure está nele).
+- [ ] Proteção da `main` exigindo o CI (depois do 0.E).
+
+**0.C Workspace Cargo e o "olá"**
+- [ ] `Cargo.toml` de workspace com `srs-core`, `modules` e `app`.
+- [ ] `app` com Axum: `/` e `/health`, lendo `PORT`.
+- [ ] Desligamento gracioso no `SIGTERM`.
+- [ ] Teste de `/health`.
+- [ ] `fmt`, `clippy` e `test` passando.
+
+**0.D Dockerfile**
+- [ ] Multi-stage, com imagem final enxuta.
+- [ ] Cache de dependências.
+- [ ] Usuário não-root.
+- [ ] `cargo tree -i openssl-sys` vazio.
+
+**0.E CI no GitHub Actions**
+- [ ] `ci.yml` com `fmt`, `clippy`, `test` e `cargo audit`.
+- [ ] Imagem `linux/amd64` publicada no ghcr.io.
+- [ ] Cache com `Swatinem/rust-cache`.
+
+**0.F Caddy, domínio e HTTPS**
+- [x] Domínio `synapsrs.me` registrado, `A` na raiz e `CNAME` de `www` (feito em 04/12/2026).
+- [x] HTTPS no ar com `respond` temporário; HTTP redireciona com `308` (feito em 04/12/2026).
+- [ ] Conferir o `www` e o cadeado no navegador.
+- [ ] `deploy/Caddyfile` versionado, com `reverse_proxy 127.0.0.1:3000` e os cabeçalhos HSTS e `X-Content-Type-Options`.
+- [ ] Contêiner publicando a porta só em `127.0.0.1`.
+
+**0.G Deploy automático e rollback**
+- [ ] Decidir o modelo (pull na VM, recomendado).
+- [ ] `deploy/docker-compose.yml`.
+- [ ] `deploy.sh` com tag anterior e checagem de `/health`.
+- [ ] Testar o rollback de propósito.
+- [ ] Mudar uma palavra no site e vê-la no ar sem entrar na VM.
+
+---
+
+### Item 1 — Banco conectado
+
+- [ ] Confirmar as regiões do Neon Free e criar o projeto na mais próxima da VM.
+- [ ] SQLx com `DATABASE_URL` por variável de ambiente.
+- [ ] Pool com `acquire_timeout` de ~10 s e uma retentativa.
+- [ ] Primeira migração, rodando no deploy.
+- [ ] `/health` testa o banco.
+- [ ] ADR da região.
+
+---
+
+### Item 2 — Contas de usuário
+
+- [ ] Tabela `users`.
+- [ ] Argon2id e sessões com `tower-sessions` no Postgres.
+- [ ] CSRF em todo POST e limite de tentativas no login.
+- [ ] Erro de login que não revela se o e-mail existe.
+- [ ] Testes de cadastro, login, logout e acesso negado.
+
+---
+
+### Item 3 — Itens e perguntas
+
+- [ ] Tabelas `items` e `cards` (`payload` JSONB).
+- [ ] Parser de colagem em massa, função pura com testes.
+- [ ] Pré-visualização antes de salvar.
+- [ ] CRUD de itens e perguntas, sempre filtrando por `user_id`.
+- [ ] Decidir se a resposta de referência é obrigatória ou opcional.
+
+---
+
+### Item 4 — Revisão e repetição espaçada
+
+- [ ] Crate `fsrs` encapsulado em `srs-core`.
+- [ ] `review_logs` só com inserções.
+- [ ] Tela de revisão com Errei / Difícil / Bom / Fácil.
+- [ ] "Devido hoje" no fuso da pessoa.
+- [ ] Contador de revisões na página inicial.
+- [ ] Testes de fusos perto da meia-noite.
+
+---
+
+### Item 5 — Lembretes por e-mail
+
+- [ ] Subcomando `app send-reminders`.
+- [ ] Idempotência com `reminder_sends`.
+- [ ] Retentativas no envio.
+- [ ] systemd timer na VM.
+- [ ] Verificar o domínio no provedor de e-mail e criar SPF, DKIM e DMARC.
+- [ ] Respeitar o fuso e o horário, com link para desligar os lembretes.
+- [ ] Decidir: fuso no cadastro ou detectado; lembrete só diário ou também semanal.
+
+> **Fim do MVP. Use o site por uma semana antes de seguir.**
+
+---
+
+### Item 6 — Recuperação de senha
+
+- [ ] Token aleatório, de uso único, com validade curta e só o hash no banco.
+- [ ] Mesma mensagem exista ou não o e-mail, com limite de tentativas.
+- [ ] Invalidar as sessões antigas depois da troca.
+- [ ] Testes de token expirado, reutilizado e inválido.
+
+---
+
+### Item 7 — Logs, alertas, backup e rollback
+
+- [ ] `tracing`, sem registrar senha, token ou cookie.
+- [ ] Monitor de disponibilidade.
+- [ ] Backup diário com `pg_dump` para fora da VM.
+- [ ] Testar a restauração e o rollback.
+- [ ] Teste de carga com k6 e ADR "performance sem truques".
+- [ ] CSP, HSTS, `cargo audit`, `cargo deny` e rota de exclusão de conta.
+
+---
+
+### Item 8 — Sistema de módulos
+
+- [ ] Trait `CardType` e `Registry`, com o `generic` movido para dentro deles.
+- [ ] ADR do desenho.
+
+---
+
+### Item 9 — Vitrine de portfólio
+
+- [ ] README com link, vídeo, diagrama e "por que construí".
+- [ ] Números: cobertura, tempo de resposta e custo mensal.
+- [ ] ADRs e seção sobre o uso de AI.
+
+---
 
 ### Decisões e contexto de 04/12/2026
 
@@ -48,7 +174,6 @@ Convenções:
 
 | # | Entrega | Dias | Status |
 |---|---|---|---|
-| — | Contas e computador (você, sem AI) | 1-2 | em parte |
 | 0 | Esqueleto no ar: infra, HTTPS, domínio, CI e deploy | 3-4 | **em andamento** |
 | 1 | Banco conectado | 1-2 | |
 | 2 | Contas de usuário | 3-4 | |
