@@ -1,4 +1,4 @@
-# CLAUDE.md
+# AGENTS.md
 
 Guia do projeto para o Claude. Mantenha este arquivo curto e atual. Se uma decisão mudar, atualize aqui no mesmo commit.
 
@@ -227,6 +227,8 @@ Depois do MVP (ideias, não comprometidas): módulo de chinês (hanzi/pinyin, to
 - Não implementar nada da lista "fora do escopo" a menos que eu peça.
 - Rodar `cargo fmt --check`, `cargo clippy -- -D warnings` e `cargo test` antes de dizer que terminou, e mostrar o resultado.
 - Explicar de forma simples o que foi feito e **por quê**, porque o projeto também é para eu aprender Rust. Quando o compilador reclamar de ownership ou lifetimes, explicar a causa, não só aplicar a correção.
+- **Ensinar a fazer, em vez de só fazer.** Tudo o que fizer sentido eu escrever à mão para aprender a tecnologia (comandos de terminal, Terraform, Rust, Docker, SQL, CI, configuração de DNS etc.), me ensinar como fazer: explicar o passo a passo, o que cada comando ou bloco faz e por quê, e deixar eu executar ou escrever. Não ir lá e fazer por mim, **exceto se eu pedir** explicitamente ("faz pra mim", "pode escrever"). Em caso de dúvida se algo é para eu fazer ou para você fazer, perguntar.
+- **Datar o progresso.** Ao marcar um item como feito (`[x]`) em `infra/GUIA.md` ou `docs/PROXIMOS_PASSOS.md`, acrescentar a data no fim da linha, no formato `(feito em DD/MM/AAAA)`, só para controle. Itens já marcados sem data ficam como estão; não inventar datas passadas.
 - Em partes de segurança e de SRS, explicar com mais detalhe.
 - Em caso de dúvida de produto (por exemplo: a resposta de referência é obrigatória?), perguntar em vez de assumir.
 - Não mexer em `srs-core` para acomodar um módulo específico. Se parecer necessário, parar e discutir.
@@ -237,7 +239,7 @@ Depois do MVP (ideias, não comprometidas): módulo de chinês (hanzi/pinyin, to
 Máquina de desenvolvimento: **Arch Linux nativo, x86_64** (zsh). Produção: **VM x86_64 no Google Cloud**. Mesmo com a arquitetura igual, o **binário de produção é gerado pelo CI**, nunca na minha máquina.
 
 Regras do ambiente:
-- O repositório fica em `~/Projects/SRS`.
+- O repositório fica em `~/Projects/synapSRS`.
 - Pacotes do sistema pelo `pacman` (repositório `extra`). Rust pelo `rustup` (não o pacote `rust` do Arch), para fixar a versão e ter `clippy`/`rustfmt` iguais aos do CI.
 - `.gitattributes` com `* text=auto eol=lf`, para manter fim de linha LF para quem clonar em outro sistema.
 - Docker Engine nativo (pacote `docker` + `docker-buildx` + `docker-compose`), com o serviço do systemd ligado. Usado para o Postgres local e para conferir a imagem.
