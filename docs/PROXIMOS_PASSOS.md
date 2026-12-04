@@ -12,74 +12,81 @@ Convenções:
 
 ## 1. Checklist por item (atualizado em 04/12/2026)
 
-Cada item termina em produção. Os detalhes de cada passo estão nas seções 3 a 12.
+Cada item termina em produção. Os grupos estão na ordem em que dependem um do outro: faça de cima para baixo. Entre parênteses, as principais áreas de tecnologia de cada grupo. Os detalhes de cada passo estão nas seções 3 a 12.
 
 ---
 
 ### Item 0 — Esqueleto no ar
 
-**0.A Terraform e VM**
+**0.A Conta e custos do Google Cloud** (Cloud, custos)
 - [x] Conta do Google Cloud, projeto `SRS-v0`, orçamento de R$ 30 por mês e crédito do AI Pro.
 - [x] API do Compute Engine ligada e `gcloud auth application-default login` feito.
+- [ ] Conferir o faturamento em Billing → Reports (só o IPv4 cobrado, abatido pelo crédito).
+
+**0.B Rede e VM com Terraform** (infraestrutura como código, redes, Linux)
 - [x] `terraform.tfvars`, `init`, `validate`, `plan` e `apply` da rede (feito em 04/12/2026).
 - [x] `vm.tf`, `outputs.tf` e `cloud-init.yaml` escritos e aplicados; VM `vm-srs` no ar (feito em 04/12/2026).
 - [x] SSH na VM e `cloud-init` conferido: swap, `ufw`, Docker e Caddy (feito em 04/12/2026).
 - [x] Backup do `terraform.tfstate` em `~/Projects/synapSRS-infra/` (feito em 04/12/2026).
-- [ ] Conferir o faturamento em Billing → Reports (só o IPv4 cobrado, abatido pelo crédito).
-- [ ] **Prazo:** Upgrade para conta paga antes de 28/02/2027.
 
-**0.B Repositório**
+**0.C Domínio e HTTPS** (DNS, redes, segurança)
+- [x] Domínio `synapsrs.me` registrado, `A` na raiz e `CNAME` de `www` (feito em 04/12/2026).
+- [x] HTTPS no ar com `respond` temporário; HTTP redireciona com `308` (feito em 04/12/2026).
+- [ ] Conferir o `www` e o cadeado no navegador.
+
+**0.D Repositório** (Git, GitHub)
 - [x] Branch `main` e `README.md`.
 - [x] `.gitignore`, `.gitattributes` e `.env.example` na raiz (feito em 04/12/2026).
 - [ ] Repositório público (antes, conferir o histórico do Git: o *subscription ID* da Azure está nele).
 
-**0.C Workspace Cargo e o "olá"**
+**0.E Workspace Cargo e o "olá"** (Rust, backend web, testes)
 - [ ] `Cargo.toml` de workspace com `srs-core`, `modules` e `app`.
 - [ ] `app` com Axum: `/` e `/health`, lendo `PORT`.
 - [ ] Desligamento gracioso no `SIGTERM`.
 - [ ] Teste de `/health`.
 - [ ] `fmt`, `clippy` e `test` passando.
 
-**0.D Dockerfile**
+**0.F Dockerfile** (contêineres)
 - [ ] Multi-stage, com imagem final enxuta.
 - [ ] Cache de dependências.
 - [ ] Usuário não-root.
 - [ ] `cargo tree -i openssl-sys` vazio.
 
-**0.E CI no GitHub Actions**
+**0.G CI no GitHub Actions** (CI/CD, segurança de dependências)
 - [ ] `ci.yml` com `fmt`, `clippy`, `test` e `cargo audit`.
-- [ ] Imagem `linux/amd64` publicada no ghcr.io.
 - [ ] Cache com `Swatinem/rust-cache`.
+- [ ] Imagem `linux/amd64` publicada no ghcr.io.
 
-**0.F Caddy, domínio e HTTPS**
-- [x] Domínio `synapsrs.me` registrado, `A` na raiz e `CNAME` de `www` (feito em 04/12/2026).
-- [x] HTTPS no ar com `respond` temporário; HTTP redireciona com `308` (feito em 04/12/2026).
-- [ ] Conferir o `www` e o cadeado no navegador.
-- [ ] `deploy/Caddyfile` versionado, com `reverse_proxy 127.0.0.1:3000` e os cabeçalhos HSTS e `X-Content-Type-Options`.
-- [ ] Contêiner publicando a porta só em `127.0.0.1`.
-
-**0.G Deploy automático e rollback**
-- [ ] Decidir o modelo (pull na VM, recomendado).
-- [ ] `deploy/docker-compose.yml`.
+**0.H Deploy na VM** (CD, contêineres, Linux/systemd)
+- [ ] Decidir o modelo (pull na VM, recomendado) e como os arquivos de `deploy/` chegam à VM.
+- [ ] `deploy/docker-compose.yml`, com o contêiner publicando a porta só em `127.0.0.1`.
 - [ ] `deploy.sh` com tag anterior e checagem de `/health`.
+- [ ] Timer do systemd chamando o `deploy.sh`.
+
+**0.I Caddy na frente do app** (redes, segurança web)
+- [ ] `deploy/Caddyfile` versionado, com `reverse_proxy 127.0.0.1:3000` e os cabeçalhos HSTS e `X-Content-Type-Options`.
+
+**0.J Conferir o ciclo completo** (operação)
 - [ ] Testar o rollback de propósito.
 - [ ] Mudar uma palavra no site e vê-la no ar sem entrar na VM.
 
 ---
 
-### Item 1 — Banco conectado
+### Item 1 — Banco conectado (banco de dados, backend)
 
 - [ ] Confirmar as regiões do Neon Free e criar o projeto na mais próxima da VM.
 - [ ] SQLx com `DATABASE_URL` por variável de ambiente.
 - [ ] Pool com `acquire_timeout` de ~10 s e uma retentativa.
 - [ ] Primeira migração, rodando no deploy.
 - [ ] Rota `/health/db` testa o banco; `/health` continua sem tocar nele (para o Neon poder dormir).
+- [ ] `deploy.sh` checando também o `/health/db`.
 - [ ] ADR da região.
 
 ---
 
-### Item 2 — Contas de usuário
+### Item 2 — Contas de usuário (segurança, backend, banco de dados)
 
+- [ ] Decidir: fuso escolhido no cadastro ou detectado pelo navegador (o item 4 já precisa dele).
 - [ ] Tabela `users`.
 - [ ] Argon2id e sessões com `tower-sessions` no Postgres.
 - [ ] CSRF em todo POST e limite de tentativas no login.
@@ -89,41 +96,46 @@ Cada item termina em produção. Os detalhes de cada passo estão nas seções 3
 
 ---
 
-### Item 3 — Itens e perguntas
+### Item 3 — Itens e perguntas (backend, banco de dados, frontend)
 
+- [ ] Decidir se a resposta de referência é obrigatória ou opcional.
 - [ ] Tabelas `items` e `cards` (`payload` JSONB).
 - [ ] Parser de colagem em massa, função pura com testes.
-- [ ] Pré-visualização antes de salvar.
 - [ ] CRUD de itens e perguntas, sempre filtrando por `user_id`.
-- [ ] Decidir se a resposta de referência é obrigatória ou opcional.
+- [ ] Colagem em massa com pré-visualização antes de salvar.
 
 ---
 
-### Item 4 — Revisão e repetição espaçada
+### Item 4 — Revisão e repetição espaçada (algoritmos, backend, datas e fusos)
 
 - [ ] Crate `fsrs` encapsulado em `srs-core`.
 - [ ] `review_logs` só com inserções.
+- [ ] "Devido hoje" no fuso da pessoa, com testes perto da meia-noite.
 - [ ] Tela de revisão com Errei / Difícil / Bom / Fácil.
-- [ ] "Devido hoje" no fuso da pessoa.
 - [ ] Contador de revisões na página inicial.
-- [ ] Testes de fusos perto da meia-noite.
 
 ---
 
 ### Item 5 — Lembretes por e-mail
 
+**5.A Domínio de e-mail** (DNS, e-mail) — começar cedo, o DNS demora a propagar
+- [ ] Verificar o domínio no provedor de e-mail e criar SPF, DKIM e DMARC.
+
+**5.B Confirmação de e-mail** (segurança, backend)
+- [ ] Link com token (aleatório, uso único, validade curta, só o hash no banco).
+- [ ] Lembretes só para e-mail confirmado.
+
+**5.C Job de lembretes** (jobs agendados, Linux/systemd)
+- [ ] Decidir: lembrete só diário ou também resumo semanal.
 - [ ] Subcomando `app send-reminders`.
-- [ ] Confirmação de e-mail: link com token (aleatório, uso único, validade curta, só o hash no banco); lembretes só para e-mail confirmado.
+- [ ] Respeitar o fuso e o horário, com link para desligar os lembretes.
 - [ ] Idempotência com `reminder_sends`.
 - [ ] Retentativas no envio.
-- [ ] systemd timer na VM.
-- [ ] Verificar o domínio no provedor de e-mail e criar SPF, DKIM e DMARC.
-- [ ] Respeitar o fuso e o horário, com link para desligar os lembretes.
-- [ ] Decidir: fuso no cadastro ou detectado; lembrete só diário ou também semanal.
+- [ ] Timer do systemd na VM, de hora em hora.
 
 ---
 
-### Item 6 — Recuperação de senha (faz parte do MVP)
+### Item 6 — Recuperação de senha (segurança, e-mail) — faz parte do MVP
 
 - [ ] Token aleatório, de uso único, com validade curta e só o hash no banco.
 - [ ] Mesma mensagem exista ou não o e-mail, com limite de tentativas.
@@ -136,23 +148,28 @@ Cada item termina em produção. Os detalhes de cada passo estão nas seções 3
 
 ### Item 7 — Logs, alertas, backup e rollback
 
+**7.A Logs e alertas** (observabilidade)
 - [ ] `tracing`, sem registrar senha, token ou cookie.
-- [ ] Monitor de disponibilidade.
+- [ ] Monitor de disponibilidade chamando o `/health`.
+
+**7.B Backup e recuperação** (banco de dados, operação)
 - [ ] Backup diário com `pg_dump` para fora da VM.
 - [ ] Testar a restauração e o rollback.
+
+**7.C Desempenho e reforços** (performance, segurança, LGPD)
 - [ ] Teste de carga com k6 e ADR "performance sem truques".
-- [ ] CSP, HSTS, `cargo audit`, `cargo deny` e rota de exclusão de conta.
+- [ ] CSP, `cargo deny` e rota de exclusão de conta.
 
 ---
 
-### Item 8 — Sistema de módulos
+### Item 8 — Sistema de módulos (arquitetura de software, Rust)
 
 - [ ] Trait `CardType` e `Registry`, com o `generic` movido para dentro deles.
 - [ ] ADR do desenho.
 
 ---
 
-### Item 9 — Vitrine de portfólio
+### Item 9 — Vitrine de portfólio (documentação)
 
 - [ ] README com link, vídeo, diagrama e "por que construí".
 - [ ] Números: cobertura, tempo de resposta e custo mensal.
@@ -166,7 +183,7 @@ Cada item termina em produção. Os detalhes de cada passo estão nas seções 3
 - **Chave SSH:** `~/.ssh/id_ecdsa_gcp` (ECDSA P-384, com passphrase), por escolha do dono (alinhada aos padrões CNSA). Ed25519 também seria seguro; nenhuma fonte oficial consultada recomenda abandoná-lo. A chave Ed25519 antiga nunca foi para a VM e foi apagada. A chave do **GitHub** (seção 0.4 do guia) é outra e continua Ed25519.
 - **Mais de um aparelho (laptop):** uma chave por aparelho, nunca copiar a privada. Gerar a do laptop lá, trazer só a `.pub`, e acrescentar uma linha ao `ssh-keys` do `vm.tf` (`join("\n", [...])`); mudar o `ssh-keys` não recria a VM. Ver `infra/GUIA.md`, seção 7.5.
 - **Acesso fora de casa:** hoje o firewall libera o SSH só para o IP do dono (editar `allowed_ssh_cidr` e `terraform apply` quando mudar). Alternativa avaliada: **IAP** (`gcloud compute ssh --tunnel-through-iap`), que troca a checagem de IP pela da conta Google, mas contraria a regra "SSH só do IP do dono" do `AGENTS.md`. Decisão adiada. Em qualquer caso, a conta Google precisa de verificação em duas etapas (de preferência chave de segurança ou passkey).
-- **Docker na VM:** instalado o `docker.io` do Ubuntu. O Docker ignora o `ufw` ao publicar portas: publicar **só em `127.0.0.1`** e deixar o Caddy na frente. O usuário `deploy` **não** está no grupo `docker` (equivale a root); decidir no 0.G.
+- **Docker na VM:** instalado o `docker.io` do Ubuntu. O Docker ignora o `ufw` ao publicar portas: publicar **só em `127.0.0.1`** e deixar o Caddy na frente. O usuário `deploy` **não** está no grupo `docker` (equivale a root); decidir no 0.H.
 - **`cloud-init.yaml`:** roda só no primeiro boot. Mudar o `user-data` depois faz o Terraform propor **recriar a VM** (`forces replacement`). Log do boot: `/var/log/cloud-init-output.log`.
 - **Estado do Terraform:** `infra/terraform.tfstate` mora só no PC (ignorado pelo Git). Fazer backup fora do repositório; sem ele o Terraform esquece a VM. Rodar o Terraform em outro aparelho exige o estado e `gcloud auth application-default login` lá.
 - **Custo da rede:** VPC, sub-rede e firewall não são cobradas (conhecimento de preços, não visto no `plan`). O que cobra é o IPv4 estático (~US$ 3,65 por mês); conferir em Billing → Reports.
@@ -193,7 +210,7 @@ Cada item termina em produção. Os detalhes de cada passo estão nas seções 3
 
 O site mais simples possível (página "olá" e `/health`), mas com **toda** a infraestrutura de produção funcionando. É a etapa mais trabalhosa e a que mais ensina.
 
-### 0.A Fechar o Terraform
+### 0.A e 0.B Conta do Google Cloud, rede e VM
 
 1. Criar o `infra/terraform.tfvars` com `project_id` e `allowed_ssh_cidr` (o seu IP com `/32`).
 2. Aplicar a rede: `terraform plan`, ler, e só então `apply` (VPC, sub-rede e duas regras de firewall).
@@ -209,13 +226,13 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 **PRONTO QUANDO:** `ssh usuario@<ip>` funciona, `docker --version` e `caddy version` respondem na VM, `swapon --show` mostra o swap, `sudo ufw status` mostra só 22/80/443, e o alerta de orçamento existe.
 
-### 0.B Repositório
+### 0.D Repositório
 
-- [x] Branch `main` e `README.md`.
-- [ ] `.gitignore` na raiz (ignorando `/target/` e `.env`, mas não `.env.example`), `.gitattributes` com `* text=auto eol=lf` e `.env.example` sem valores reais.
-- [ ] Repositório **público**. Hoje ele está privado. Público dá Actions grátis e serve de portfólio. Antes de abrir, lembre que o *subscription ID* da Azure está no histórico do Git. Ele não é senha, mas é bom estar ciente.
+- Branch `main` e `README.md`.
+- `.gitignore` na raiz (ignorando `/target/` e `.env`, mas não `.env.example`), `.gitattributes` com `* text=auto eol=lf` e `.env.example` sem valores reais.
+- Repositório **público**. Hoje ele está privado. Público dá Actions grátis e serve de portfólio. Antes de abrir, lembre que o *subscription ID* da Azure está no histórico do Git. Ele não é senha, mas é bom estar ciente.
 
-### 0.C Workspace Cargo e o "olá"
+### 0.E Workspace Cargo e o "olá"
 
 1. `Cargo.toml` de workspace com `crates/srs-core` (lib), `crates/modules` (lib) e `crates/app` (binário).
 2. `app`: Axum + Tokio, com `/` (página "olá") e `/health` (responde `ok`). Lê `PORT` do ambiente e escuta em `0.0.0.0`.
@@ -225,7 +242,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 **PRONTO QUANDO:** `cargo run -p app` está rodando e `curl localhost:3000/health` retorna `ok`.
 
-### 0.D Dockerfile
+### 0.F Dockerfile
 
 1. Multi-stage: o build na imagem `rust`, e a imagem final em `debian:bookworm-slim` ou `distroless/cc`.
 2. Cache de dependências (com `cargo-chef` ou copiando os manifests primeiro).
@@ -234,7 +251,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 **PRONTO QUANDO:** `docker run -p 3000:3000 srs` responde em `/health`.
 
-### 0.E CI no GitHub Actions
+### 0.G CI no GitHub Actions
 
 1. `ci.yml` em PR e em push na `main`: `fmt`, `clippy`, `test`, `cargo audit` (e `cargo deny` quando houver um `deny.toml`).
 2. Imagem `linux/amd64`, compilada em `ubuntu-latest` e publicada no `ghcr.io`, com as tags `sha-<commit>` e `latest`.
@@ -243,7 +260,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 **PRONTO QUANDO:** o CI fica verde e o ghcr.io tem a imagem.
 
-### 0.F Caddy, domínio e HTTPS
+### 0.C e 0.I Domínio, HTTPS e Caddy
 
 1. Registro DNS `A` apontando para o IP público da VM.
 2. `deploy/Caddyfile` (versionado):
@@ -258,7 +275,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 **PRONTO QUANDO:** `https://seu-dominio/health` abre com cadeado.
 
-### 0.G Deploy automático e rollback
+### 0.H e 0.J Deploy automático e rollback
 
 1. **Decidir o modelo.** O firewall só libera SSH para o seu IP, então o GitHub Actions não consegue entrar na VM.
    - **Pull na VM** *(recomendado)*: um systemd timer checa o ghcr.io a cada minuto, ou usa-se o Watchtower. O GitHub não precisa de nenhum acesso à VM.
@@ -404,9 +421,9 @@ Vem logo depois do item 5 para aproveitar o que ele já montou: o envio de e-mai
 | Hospedagem | ✅ Google Cloud (`us-east1`, `e2-micro`, x86_64, 1 GB) |
 | Frameworks ou tudo à mão | ✅ Frameworks maduros (Axum, SQLx, Askama, `tower-sessions`, `fsrs`) |
 | Imagem | ✅ `linux/amd64` |
-| Modelo de deploy | ⏳ pull na VM (recomendado; confirmar) — item 0.G |
+| Modelo de deploy | ⏳ pull na VM (recomendado; confirmar) — item 0.H |
 | Região do Neon | ⏳ a mais próxima da VM (provavelmente AWS `us-east-1`) — item 1 |
-| Askama ou Maud | ⏳ rascunho: Askama — item 0.C/2 |
+| Askama ou Maud | ⏳ rascunho: Askama — item 0.E/2 |
 | Resposta de referência | ⏳ rascunho: opcional — item 3 |
 | Fuso do lembrete | ⏳ cadastro ou navegador — item 5 |
 | Resumo semanal | ⏳ item 5 |

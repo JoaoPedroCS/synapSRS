@@ -6,7 +6,7 @@ Como provisionar, com Terraform, a VM pequena que hospeda o site. As decisões e
 
 ## Progresso (atualizado em 04/12/2026)
 
-Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) estão no ar, o SSH funciona e o `cloud-init` terminou sem erro.** O domínio `synapsrs.me` já aponta para a VM e o Caddy responde em HTTP. O próximo passo é escrever o `Caddyfile` com o domínio (HTTPS) e seguir para o repositório (0.B).
+Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) estão no ar, o SSH funciona e o `cloud-init` terminou sem erro.** O domínio `synapsrs.me` já aponta para a VM e o HTTPS está no ar. O próximo passo é deixar o repositório público (0.D) e escrever o primeiro código em Rust (0.E).
 
 ---
 
@@ -15,17 +15,16 @@ Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) estão
 
 ---
 
-**0.A Google Cloud (seção 2)**
+**0.A Conta e custos do Google Cloud (seção 2)**
 - [x] Conta de faturamento no **teste grátis** (US$ 300, expira em 28/02/2027) e projeto criado pelo teste.
 - [x] Orçamento `Srs-5dol`: R$ 30 por mês (~US$ 5), alertas em 50%, 90% e 100%, sem descontar créditos.
 - [x] Google Developer Program e crédito do AI Pro resgatado (R$ 61,02, validade até 28/11/2027), com "Always use this billing account".
 - [x] Billing → Credits conferido: o escopo inclui todo o Google Cloud, então cobre o IPv4.
 - [x] API do Compute Engine ligada.
-- [ ] **Prazo:** Upgrade para conta paga antes de 28/02/2027 (seção 2, passo 1).
 
 ---
 
-**0.A Terraform e VM (seções 4 a 7)**
+**0.B Rede e VM com Terraform (seções 4 a 7)**
 - [x] `terraform.tfvars`, `init`, `validate`, `plan` e `apply` da rede: 4 recursos (feito em 04/12/2026).
 - [x] Chave SSH `id_ecdsa_gcp` (ECDSA P-384, com passphrase) (feito em 04/12/2026).
 - [x] `vm.tf`, `outputs.tf` e `cloud-init.yaml`, e `apply` da VM `vm-srs` (feito em 04/12/2026).
@@ -35,10 +34,10 @@ Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) estão
 
 ---
 
-**0.F Domínio e HTTPS**
+**0.C Domínio e HTTPS**
 - [x] Domínio `synapsrs.me`: `A` na raiz para a VM e `CNAME` de `www`; o DNS resolve só o IP da VM (feito em 04/12/2026).
 - [x] `Caddyfile` com `synapsrs.me, www.synapsrs.me`: HTTPS no ar, HTTP redireciona com `308` (feito em 04/12/2026).
-- [ ] Versionar o `Caddyfile` em `deploy/` e trocar `respond` por `reverse_proxy` (0.G).
+- [ ] Versionar o `Caddyfile` em `deploy/` e trocar `respond` por `reverse_proxy` (0.I).
 
 ## 1. Visão geral
 
