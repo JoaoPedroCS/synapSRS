@@ -1,0 +1,3 @@
+# Normaliza o fim de linha: o Git detecta arquivos de texto e grava sempre LF.
+# Evita diferenças falsas entre quem usa Linux, macOS e Windows.
+* text=auto eol=lf

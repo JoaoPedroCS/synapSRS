@@ -1,0 +1,18 @@
+# Saída de compilação do Cargo (pode ter gigabytes e é recriada pelo build).
+# A barra inicial limita a regra à raiz do repositório.
+/target/
+
+# Segredos locais. Nunca versionar.
+.env
+.env.*
+# Exceção: o modelo sem valores reais deve ir para o Git.
+!.env.example
+
+# Cache offline do SQLx NÃO entra aqui: a pasta .sqlx/ deve ser versionada
+# (o CI compila sem banco usando esse cache).
+
+# Arquivos de editor e do sistema
+.idea/
+.vscode/
+*.swp
+.DS_Store

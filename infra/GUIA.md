@@ -21,7 +21,7 @@ Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) estão
 - [x] Seção 7.3: SSH com a chave ECDSA funcionou; `cloud-init status: done`, `x86_64`, swap de 2 GB, `ufw` com 22/80/443, Docker 29.1.3 e Caddy v2.11.9 ativo (feito em 04/12/2026).
 - [x] Domínio `synapsrs.me` registrado, `A` na raiz para a VM e `CNAME` de `www`; `curl -I http://synapsrs.me` devolve `200` do Caddy (feito em 04/12/2026).
 - [x] DNS: os 4 registros `A` do GitHub Pages foram apagados; `getent ahostsv4 synapsrs.me` devolve só o IP da VM (feito em 04/12/2026).
-- [ ] `Caddyfile` com `synapsrs.me, www.synapsrs.me` e HTTPS (ver `docs/PROXIMOS_PASSOS.md`, 0.F).
+- [x] `Caddyfile` com `synapsrs.me, www.synapsrs.me`: HTTPS funcionando, HTTP redireciona com `308` (feito em 04/12/2026). `Caddyfile` ainda só na VM; versionar em `deploy/` no 0.G.
 - [x] Backup do `terraform.tfstate` fora do repositório, em `~/Projects/synapSRS-infra/` (idêntico ao original; refazer após cada `apply` e guardar uma segunda cópia fora do disco) (feito em 04/12/2026).
 - [ ] Conferir em Billing → Reports que só o IPv4 é cobrado (algumas horas após o `apply`).
 - [ ] **Prazo:** fazer o Upgrade para conta paga antes de 28/02/2027 (ver seção 2, passo 1).
