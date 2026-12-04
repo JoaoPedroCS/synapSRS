@@ -6,7 +6,7 @@ Como provisionar, com Terraform, a VM pequena que hospeda o site. As decisões e
 
 ## Progresso (atualizado em 04/12/2026)
 
-Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) já foram aplicadas e a VM está `RUNNING`.** O próximo passo é entrar por SSH e conferir o que o `cloud-init` instalou (seção 7.3).
+Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) estão no ar, o SSH funciona e o `cloud-init` terminou sem erro.** O domínio `synapsrs.me` já aponta para a VM e o Caddy responde em HTTP. O próximo passo é escrever o `Caddyfile` com o domínio (HTTPS) e seguir para o repositório (0.B).
 
 - [x] Conta de faturamento criada no **teste grátis** (US$ 300, ~R$ 1.830, expira em 28/02/2027) e projeto criado pelo próprio teste.
 - [x] Orçamento `Srs-5dol` criado: R$ 30 por mês (~US$ 5), alertas em 50%, 90% e 100%, sem descontar créditos (seção 2, passo 2).
@@ -18,7 +18,12 @@ Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) já fo
 - [x] Seções 6 e 7: criar o `vm.tf`, o `outputs.tf` e o `cloud-init.yaml` (feito em 04/12/2026).
 - [x] Chave SSH `id_ecdsa_gcp` (ECDSA P-384, com passphrase) gerada no PC (feito em 04/12/2026).
 - [x] Seção 7: `terraform plan` e `apply` da VM: 6 recursos no estado, `vm-srs` em `us-east1-b` `RUNNING` (feito em 04/12/2026).
-- [ ] Seção 7.3: entrar por SSH e conferir `cloud-init status`, swap, `ufw`, Docker e Caddy.
+- [x] Seção 7.3: SSH com a chave ECDSA funcionou; `cloud-init status: done`, `x86_64`, swap de 2 GB, `ufw` com 22/80/443, Docker 29.1.3 e Caddy v2.11.9 ativo (feito em 04/12/2026).
+- [x] Domínio `synapsrs.me` registrado, `A` na raiz para a VM e `CNAME` de `www`; `curl -I http://synapsrs.me` devolve `200` do Caddy (feito em 04/12/2026).
+- [x] DNS: os 4 registros `A` do GitHub Pages foram apagados; `getent ahostsv4 synapsrs.me` devolve só o IP da VM (feito em 04/12/2026).
+- [ ] `Caddyfile` com `synapsrs.me, www.synapsrs.me` e HTTPS (ver `docs/PROXIMOS_PASSOS.md`, 0.F).
+- [x] Backup do `terraform.tfstate` fora do repositório, em `~/Projects/synapSRS-infra/` (idêntico ao original; refazer após cada `apply` e guardar uma segunda cópia fora do disco) (feito em 04/12/2026).
+- [ ] Conferir em Billing → Reports que só o IPv4 é cobrado (algumas horas após o `apply`).
 - [ ] **Prazo:** fazer o Upgrade para conta paga antes de 28/02/2027 (ver seção 2, passo 1).
 
 ---
@@ -335,7 +340,14 @@ swapon --show
 sudo ufw status
 ```
 
-### 7.4 Operação
+### 7.4 Acessar de outro aparelho ou outra rede
+
+- **IP novo:** o firewall `allow-ssh` só aceita o IP de `allowed_ssh_cidr`. Em outra rede, rode `curl -4 ifconfig.me`, atualize o `terraform.tfvars` e faça `terraform apply` (altera só a regra, não recria a VM). Alternativas: `gcloud compute firewall-rules update` ou o console (deixam o estado do Terraform desatualizado). IPs de redes públicas são compartilhados: volte ao IP de casa depois.
+- **Chave por aparelho:** gere a chave no laptop (`ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa_gcp -C "srs-laptop"`), traga só a `.pub` para o PC e coloque uma linha por chave no `ssh-keys` do `vm.tf` (`join("\n", [...])`). Mudar o `ssh-keys` não recria a VM. Se um aparelho for perdido, remova a `.pub` dele e rode `terraform apply`.
+- **IAP (avaliado, não adotado):** `gcloud compute ssh --tunnel-through-iap` troca a checagem de IP pela da conta Google, mas a chave SSH continua obrigatória e a regra contraria o `AGENTS.md`. Decidir se valer a pena viajando com frequência.
+- A conta Google é a raiz de tudo (console, firewall, faturamento): ative a verificação em duas etapas, de preferência com chave de segurança ou passkey.
+
+### 7.5 Operação
 
 ```bash
 gcloud compute instances stop  vm-srs --zone us-east1-b

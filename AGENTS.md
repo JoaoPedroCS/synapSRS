@@ -229,6 +229,7 @@ Depois do MVP (ideias, não comprometidas): módulo de chinês (hanzi/pinyin, to
 - Explicar de forma simples o que foi feito e **por quê**, porque o projeto também é para eu aprender Rust. Quando o compilador reclamar de ownership ou lifetimes, explicar a causa, não só aplicar a correção.
 - **Ensinar a fazer, em vez de só fazer.** Tudo o que fizer sentido eu escrever à mão para aprender a tecnologia (comandos de terminal, Terraform, Rust, Docker, SQL, CI, configuração de DNS etc.), me ensinar como fazer: explicar o passo a passo, o que cada comando ou bloco faz e por quê, e deixar eu executar ou escrever. Não ir lá e fazer por mim, **exceto se eu pedir** explicitamente ("faz pra mim", "pode escrever"). Em caso de dúvida se algo é para eu fazer ou para você fazer, perguntar.
 - **Datar o progresso.** Ao marcar um item como feito (`[x]`) em `infra/GUIA.md` ou `docs/PROXIMOS_PASSOS.md`, acrescentar a data no fim da linha, no formato `(feito em DD/MM/AAAA)`, só para controle. Itens já marcados sem data ficam como estão; não inventar datas passadas.
+- **Respostas curtas, com insight.** Ir direto ao resultado, sem papo e sem recapitular. Quando houver algo que valha aprender, fechar com **um** bloco `★ Insight` de no máximo 2 linhas. Detalhar só quando eu pedir ("explica mais") ou em segurança e SRS.
 - Em partes de segurança e de SRS, explicar com mais detalhe.
 - Em caso de dúvida de produto (por exemplo: a resposta de referência é obrigatória?), perguntar em vez de assumir.
 - Não mexer em `srs-core` para acomodar um módulo específico. Se parecer necessário, parar e discutir.
@@ -275,7 +276,7 @@ vm on:      gcloud compute instances start <vm> --zone us-east1-b
 
 ## 15. Decisões em aberto
 
-Já decidido: hospedagem no Google Cloud (`e2-micro`, `us-east1`); imagem só `linux/amd64`; usar crates maduros (Argon2 + `tower-sessions`, sem framework de auth), não escrever tudo à mão.
+Já decidido: nome do produto **synapSRS** (repositório `JoaoPedroCS/synapSRS`, domínio `synapsrs.me`); chave SSH ECDSA P-384 (`id_ecdsa_gcp`, uma chave por aparelho); hospedagem no Google Cloud (`e2-micro`, `us-east1`); imagem só `linux/amd64`; usar crates maduros (Argon2 + `tower-sessions`, sem framework de auth), não escrever tudo à mão.
 
 - Resposta de referência obrigatória ou opcional? (rascunho: opcional)
 - Lembrete uma vez por dia ou também um resumo semanal?
@@ -283,3 +284,6 @@ Já decidido: hospedagem no Google Cloud (`e2-micro`, `us-east1`); imagem só `l
 - Região do Neon: perto da VM (provavelmente AWS `us-east-1`). Confirmar no plano Free.
 - Fuso e horário do lembrete: escolhidos no cadastro ou detectados pelo navegador?
 - Askama ou Maud para templates?
+- O título do `README.md` ainda diz `# SRS`: passa a `synapSRS`?
+- Acesso SSH fora de casa: manter o firewall por IP ou adotar o IAP (troca a regra "SSH só do IP do dono")?
+- O usuário `deploy` entra no grupo `docker` (equivale a root) ou o deploy usa outro mecanismo?

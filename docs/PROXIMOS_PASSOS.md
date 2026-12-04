@@ -16,19 +16,35 @@ Convenções:
 - [x] Custo esperado: só o IPv4 público (~US$ 3,65 por mês), dentro do crédito de US$ 10 por mês do Google AI Pro.
 - [x] Terraform: `main.tf`, `variables.tf` e `network.tf` (VPC, sub-rede e firewall) reescritos para o Google Cloud. `validate` passa. A rede foi aplicada em 04/12/2026 (ver item abaixo).
 - [x] Terraform: `vm.tf` (VM e IP estático), `outputs.tf` e `cloud-init.yaml` escritos e **aplicados**; VM `vm-srs` no ar (feito em 04/12/2026).
-- [ ] VM: entrar por SSH e conferir o que o `cloud-init` instalou (`cloud-init status`, swap, `ufw`, Docker, Caddy).
+- [x] VM: SSH funcionando e `cloud-init` conferido: `done`, x86_64, swap de 2 GB, `ufw` com 22/80/443, Docker e Caddy instalados, Caddy ativo (feito em 04/12/2026).
+- [x] 0.A: backup do `terraform.tfstate` em `~/Projects/synapSRS-infra/`, idêntico ao original (refazer após cada `apply`; falta uma segunda cópia fora do disco) (feito em 04/12/2026).
+- [ ] 0.A: conferir o faturamento (só o IPv4 cobrado, abatido pelo crédito) em Billing → Reports.
+- [x] Domínio **`synapsrs.me`** registrado e registro DNS `A` (`@`) apontando para o IP da VM. `curl -I http://synapsrs.me` respondeu `200` com `Server: Caddy` (página padrão do Caddy), o que prova DNS, firewall da VPC, `ufw` e Caddy funcionando juntos (feito em 04/12/2026). O `CNAME` de `www` aponta para `synapsrs.me.`.
+- [x] DNS: o painel (Advanced DNS) veio com **4 registros `A` do GitHub Pages** (`185.199.108-111.153`) na raiz, que desviariam ~80% do tráfego e quebrariam o certificado. Foram apagados; `getent ahostsv4 synapsrs.me` devolve **só** o IP da VM (feito em 04/12/2026). Sem `dig`/`nslookup` no Arch por padrão: usar `getent` ou `curl` na API DNS-over-HTTPS da Cloudflare.
+- [ ] 0.F: **HTTPS.** Escrever o `Caddyfile` com `synapsrs.me, www.synapsrs.me`. Por enquanto com `respond "synapSRS no ar" 200`; trocar por `reverse_proxy 127.0.0.1:3000` quando o app existir. Aplicar na VM com `sudo nano /etc/caddy/Caddyfile` e `sudo systemctl reload caddy`, e acompanhar com `sudo journalctl -u caddy -f`. Decisão pendente: editar direto na VM agora e versionar em `deploy/Caddyfile` no 0.G (sugerido), ou versionar já.
 - [x] Google Cloud: teste grátis ativo, projeto criado, alerta de orçamento (R$ 30 por mês) e crédito do AI Pro resgatado e conferido em Billing → Credits.
 - [x] Google Cloud: **projeto novo dedicado ao SRS** criado pelo terminal, dentro da organização, com nome `SRS-v0` (o ID não está neste arquivo; ver `gcloud config get-value project`). Vinculado à conta de faturamento `My Billing Account` (`billingEnabled: true`).
 - [x] Google Cloud: API do Compute Engine ligada no projeto novo, e `gcloud auth application-default login` feito (credenciais do Terraform).
 - [ ] Google Cloud: apagar o projeto antigo `My First Project` (criado sozinho pelo teste grátis) depois de conferir que está vazio. **Não apagar** o `Default Gemini Project` (é do AI Studio).
 - [x] Terraform: `infra/terraform.tfvars` criado por você, `init`, `validate`, `plan` e **`apply` da rede** feitos: VPC `vpc-srs`, sub-rede `snet-app`, firewalls `allow-ssh` e `allow-web` (feito em 04/12/2026).
-- [ ] `infra/.gitignore`: o último padrão está escrito `*.pem.` (com ponto no fim) e provavelmente não ignora `.pem`. Corrigir para `*.pem`.
+- [x] `infra/.gitignore`: o padrão já está `*.pem` (conferido em 04/12/2026).
 - [ ] **Prazo:** fazer o Upgrade para conta paga antes de 28/02/2027, quando o teste grátis termina.
 - [ ] Azure: o grupo `rg-portfolio` pode ainda existir. Conferir no portal que está vazio e apagá-lo.
 - [x] Repositório: branch `main` e `README.md`.
 - [x] Decisão: **usar frameworks maduros** (Axum, SQLx, Askama, `tower-sessions`, `fsrs`), conforme o `AGENTS.md`.
 - [ ] Repositório: falta `.gitignore` na raiz, `.gitattributes` e `.env.example` (hoje só existe `infra/.gitignore`).
 - [ ] Código Rust: nada ainda.
+
+### Decisões e contexto de 04/12/2026
+
+- **Nome:** o produto e o repositório passam a se chamar **synapSRS** (GitHub `JoaoPedroCS/synapSRS`, ainda privado; pasta `~/Projects/synapSRS`). O título do `README.md` ainda diz `# SRS`: decidir se muda.
+- **Chave SSH:** `~/.ssh/id_ecdsa_gcp` (ECDSA P-384, com passphrase), por escolha do dono (alinhada aos padrões CNSA). Ed25519 também seria seguro; nenhuma fonte oficial consultada recomenda abandoná-lo. A chave Ed25519 antiga nunca foi para a VM e foi apagada. A chave do **GitHub** (seção 0.4 do guia) é outra e continua Ed25519.
+- **Mais de um aparelho (laptop):** uma chave por aparelho, nunca copiar a privada. Gerar a do laptop lá, trazer só a `.pub`, e acrescentar uma linha ao `ssh-keys` do `vm.tf` (`join("\n", [...])`); mudar o `ssh-keys` não recria a VM. Ver `infra/GUIA.md`, seção 7.5.
+- **Acesso fora de casa:** hoje o firewall libera o SSH só para o IP do dono (editar `allowed_ssh_cidr` e `terraform apply` quando mudar). Alternativa avaliada: **IAP** (`gcloud compute ssh --tunnel-through-iap`), que troca a checagem de IP pela da conta Google, mas contraria a regra "SSH só do IP do dono" do `AGENTS.md`. Decisão adiada. Em qualquer caso, a conta Google precisa de verificação em duas etapas (de preferência chave de segurança ou passkey).
+- **Docker na VM:** instalado o `docker.io` do Ubuntu. O Docker ignora o `ufw` ao publicar portas: publicar **só em `127.0.0.1`** e deixar o Caddy na frente. O usuário `deploy` **não** está no grupo `docker` (equivale a root); decidir no 0.G.
+- **`cloud-init.yaml`:** roda só no primeiro boot. Mudar o `user-data` depois faz o Terraform propor **recriar a VM** (`forces replacement`). Log do boot: `/var/log/cloud-init-output.log`.
+- **Estado do Terraform:** `infra/terraform.tfstate` mora só no PC (ignorado pelo Git). Fazer backup fora do repositório; sem ele o Terraform esquece a VM. Rodar o Terraform em outro aparelho exige o estado e `gcloud auth application-default login` lá.
+- **Custo da rede:** VPC, sub-rede e firewall não são cobradas (conhecimento de preços, não visto no `plan`). O que cobra é o IPv4 estático (~US$ 3,65 por mês); conferir em Billing → Reports.
 
 > **Modo de trabalho (regra no `AGENTS.md`, seção 12):** a AI **ensina como fazer** e você executa ou escreve (comandos, Terraform, Rust, Docker, CI, DNS). Ela só faz por você se você pedir.
 >
@@ -71,7 +87,7 @@ Convenções:
   - Opções: Supabase (pausa após ~1 semana parado). Postgres na própria VM não é recomendado com 1 GB, e o backup ficaria com você.
 - [ ] **Resend** (resend.com): 3.000 e-mails/mês e 100/dia, 1 domínio.
   - Opções: Amazon SES, Brevo, Mailgun, Postmark, ou SMTP com `lettre`.
-- [ ] **Domínio**: do Student Pack (Namecheap `.me`, get.tech), Registro.br ou Cloudflare Registrar.
+- [x] **Domínio**: `synapsrs.me` registrado (feito em 04/12/2026).
 - [ ] Opcional: **Cloudflare** (grátis) para gerenciar o DNS.
 - [ ] **Computador (Arch Linux, x86_64):** Rust (rustup), git, `gh`, Docker, `sqlx-cli`, `cargo-audit`, `cargo-deny`, Terraform e `gcloud`. Passo a passo em [`infra/GUIA.md`, seção 0](../infra/GUIA.md#0-preparar-a-máquina-arch-linux).
 - [ ] **Rust mínimo:** o [Livro](https://doc.rust-lang.org/book), Rustlings, Comprehensive Rust. Leia sobre *ownership* e *borrowing* cedo.
