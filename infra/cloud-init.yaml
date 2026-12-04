@@ -1,0 +1,53 @@
+#cloud-config
+# Roda uma única vez, no primeiro boot da VM (Ubuntu 24.04, 1 GB de RAM).
+
+package_update: true
+package_upgrade: true
+
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - ufw
+  - unattended-upgrades
+  - docker.io
+
+write_files:
+  # Atualizações automáticas de segurança (sem reinício automático).
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+  # SSH só com chave, sem login de root.
+  - path: /etc/ssh/sshd_config.d/99-hardening.conf
+    content: |
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+
+runcmd:
+  # Swap de 2 GB (a VM tem só 1 GB de RAM).
+  - '[ -f /swapfile ] || fallocate -l 2G /swapfile'
+  - chmod 600 /swapfile
+  - mkswap /swapfile
+  - swapon /swapfile
+  - grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+  # Firewall do sistema: nega tudo que entra, libera 22, 80 e 443.
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw allow 22/tcp
+  - ufw allow 80/tcp
+  - ufw allow 443/tcp
+  - ufw --force enable
+
+  # Caddy, pelo repositório oficial.
+  - curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/gpg.key' | gpg --dearmor -o /usr/share/keyrings/caddy-stable-archive-keyring.gpg
+  - curl -1sLf 'https://dl.cloudsmith.io/public/caddy/stable/debian.deb.txt' -o /etc/apt/sources.list.d/caddy-stable.list
+  - apt-get update
+  - apt-get install -y caddy
+
+  # Aplica a configuração do SSH e garante os serviços ligados.
+  - systemctl restart ssh
+  - systemctl enable --now docker
+  - systemctl enable --now caddy
