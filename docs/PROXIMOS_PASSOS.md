@@ -1,29 +1,38 @@
 # Próximos passos — SRS em Rust
 
-Este é o mapa para você, humano: o que fazer, em que ordem e quais opções existem. O `CLAUDE.md` é o manual para a AI. A numeração dos itens (0 a 9) é a mesma da seção 10 do `CLAUDE.md`.
+Este é o mapa para você, humano: o que fazer, em que ordem e quais opções existem. O `AGENTS.md` é o manual para a AI. A numeração dos itens (0 a 9) é a mesma da seção 10 do `AGENTS.md`.
 
 Convenções:
 - **PRONTO QUANDO** diz como saber que uma etapa terminou.
-- **Opções** lista alternativas. A marcada como *(padrão)* é a do `CLAUDE.md`.
+- **Opções** lista alternativas. A marcada como *(padrão)* é a do `AGENTS.md`.
 - Preços, limites e ofertas mudam. Confira na página oficial antes de depender de algo "grátis".
 - Os tempos são estimativas em dias de ~4-5 h, com ajuda de AI.
 
 ---
 
-## 1. Estado atual (29/11/2026)
+## 1. Estado atual (04/12/2026)
 
 - [x] Hospedagem decidida: **Google Cloud**, VM `e2-micro` (x86_64, 1 GB) em **`us-east1`** (Carolina do Sul). Substitui a Azure ([ADR 0004](adr/0004-hospedagem-google-cloud.md)).
 - [x] Custo esperado: só o IPv4 público (~US$ 3,65 por mês), dentro do crédito de US$ 10 por mês do Google AI Pro.
-- [x] Terraform: `main.tf`, `variables.tf` e `network.tf` (VPC, sub-rede e firewall) reescritos para o Google Cloud. `validate` passa; **nada foi aplicado**.
-- [ ] Terraform: faltam a VM, o IP estático e os outputs.
+- [x] Terraform: `main.tf`, `variables.tf` e `network.tf` (VPC, sub-rede e firewall) reescritos para o Google Cloud. `validate` passa. A rede foi aplicada em 04/12/2026 (ver item abaixo).
+- [x] Terraform: `vm.tf` (VM e IP estático), `outputs.tf` e `cloud-init.yaml` escritos e **aplicados**; VM `vm-srs` no ar (feito em 04/12/2026).
+- [ ] VM: entrar por SSH e conferir o que o `cloud-init` instalou (`cloud-init status`, swap, `ufw`, Docker, Caddy).
 - [x] Google Cloud: teste grátis ativo, projeto criado, alerta de orçamento (R$ 30 por mês) e crédito do AI Pro resgatado e conferido em Billing → Credits.
-- [ ] Google Cloud: ligar a API do Compute Engine.
+- [x] Google Cloud: **projeto novo dedicado ao SRS** criado pelo terminal, dentro da organização, com nome `SRS-v0` (o ID não está neste arquivo; ver `gcloud config get-value project`). Vinculado à conta de faturamento `My Billing Account` (`billingEnabled: true`).
+- [x] Google Cloud: API do Compute Engine ligada no projeto novo, e `gcloud auth application-default login` feito (credenciais do Terraform).
+- [ ] Google Cloud: apagar o projeto antigo `My First Project` (criado sozinho pelo teste grátis) depois de conferir que está vazio. **Não apagar** o `Default Gemini Project` (é do AI Studio).
+- [x] Terraform: `infra/terraform.tfvars` criado por você, `init`, `validate`, `plan` e **`apply` da rede** feitos: VPC `vpc-srs`, sub-rede `snet-app`, firewalls `allow-ssh` e `allow-web` (feito em 04/12/2026).
+- [ ] `infra/.gitignore`: o último padrão está escrito `*.pem.` (com ponto no fim) e provavelmente não ignora `.pem`. Corrigir para `*.pem`.
 - [ ] **Prazo:** fazer o Upgrade para conta paga antes de 28/02/2027, quando o teste grátis termina.
 - [ ] Azure: o grupo `rg-portfolio` pode ainda existir. Conferir no portal que está vazio e apagá-lo.
 - [x] Repositório: branch `main` e `README.md`.
-- [x] Decisão: **usar frameworks maduros** (Axum, SQLx, Askama, `tower-sessions`, `fsrs`), conforme o `CLAUDE.md`.
+- [x] Decisão: **usar frameworks maduros** (Axum, SQLx, Askama, `tower-sessions`, `fsrs`), conforme o `AGENTS.md`.
 - [ ] Repositório: falta `.gitignore` na raiz, `.gitattributes` e `.env.example` (hoje só existe `infra/.gitignore`).
 - [ ] Código Rust: nada ainda.
+
+> **Modo de trabalho (regra no `AGENTS.md`, seção 12):** a AI **ensina como fazer** e você executa ou escreve (comandos, Terraform, Rust, Docker, CI, DNS). Ela só faz por você se você pedir.
+>
+> **Notas do Google Cloud (04/12/2026):** o nome da organização (`...-org`, criada automaticamente) aparece cinza e não é editável, mesmo com o papel Organization Administrator; não afeta nada. Rede, sub-rede, firewall, projeto e API ligada **não geram custo**; a cobrança só começa com o IPv4 da VM (~US$ 3,65/mês, abatido do crédito). Ainda falta conferir em Billing → Reports qual crédito é consumido primeiro.
 
 ## 2. Visão geral
 
@@ -55,7 +64,7 @@ Convenções:
   - [x] Conferir que a conta de faturamento está ativa e sem pendências (exigência do free tier).
   - [x] Criar o perfil no Google Developer Program, resgatar o crédito na conta de faturamento do projeto e marcar "Always use this billing account".
   - [x] Em Billing → Credits, conferir que o crédito apareceu (R$ 61,02, validade até 28/11/2027) e que o escopo inclui o Compute Engine.
-  - [ ] Ligar a API do Compute Engine. A VM só entra no free tier se for `e2-micro`, em `us-east1`, com disco `pd-standard` de até 30 GB (item 0.A).
+  - [x] Ligar a API do Compute Engine. A VM só entra no free tier se for `e2-micro`, em `us-east1`, com disco `pd-standard` de até 30 GB (item 0.A).
   - **PRONTO QUANDO:** o orçamento existe, o crédito aparece em Billing → Credits e a API está ligada.
   - Opções se o free tier mudar: Hetzner, Contabo ou Vultr (pagos e baratos).
 - [ ] **Neon** (neon.com), plano grátis e sem cartão. **Antes de criar**, confirme as regiões disponíveis no plano Free e escolha a mais próxima da VM (provavelmente **AWS `us-east-1`**, N. Virginia): a latência VM↔banco pesa mais que a latência até o usuário. Guarde a connection string em local seguro.
@@ -143,7 +152,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 1. **Decidir o modelo.** O firewall só libera SSH para o seu IP, então o GitHub Actions não consegue entrar na VM.
    - **Pull na VM** *(recomendado)*: um systemd timer checa o ghcr.io a cada minuto, ou usa-se o Watchtower. O GitHub não precisa de nenhum acesso à VM.
-   - Push por SSH: exige liberar as faixas de IP do GitHub ou usar Tailscale. Descartado no `CLAUDE.md`, que já descreve o pull.
+   - Push por SSH: exige liberar as faixas de IP do GitHub ou usar Tailscale. Descartado no `AGENTS.md`, que já descreve o pull.
 2. `deploy/docker-compose.yml` para o app (o Caddy fica no host).
 3. `deploy.sh`: baixa a imagem nova, grava a tag anterior em `previous_tag`, sobe a nova e checa `/health`. Se falhar, volta sozinho.
 4. **Testar o rollback de propósito** com uma versão quebrada.
@@ -160,6 +169,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 - Primeira migração, rodando automaticamente no deploy.
 - `/health` também testa o banco.
 - Opções: SQLx *(padrão)*, Diesel, SeaORM.
+- ADR da região: medir a latência VM↔banco e usuário↔VM e registrar a região do Neon escolhida e o porquê.
 
 **PRONTO QUANDO:** `/health` em produção confirma que o banco está acessível.
 
@@ -234,6 +244,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 - Monitor de disponibilidade: UptimeRobot ou Better Stack.
 - Backup: `pg_dump` diário para fora da VM (Cloudflare R2, Backblaze B2, Google Cloud Storage).
 - **Testar** a restauração e o rollback.
+- Teste de carga com k6 e metas de p95/p99 (ver seção 5 do `AGENTS.md`). ADR "performance sem truques": metas, resultado medido e o que ficou de fora de propósito.
 - Reforços: CSP, HSTS, `cargo audit` e `cargo deny`, e a rota de exclusão de conta (LGPD).
 
 **PRONTO QUANDO:** você derruba o site de propósito e recebe o alerta, restaura um backup num banco de teste e faz rollback em minutos.
@@ -284,7 +295,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 | Fuso do lembrete | ⏳ cadastro ou navegador — item 5 |
 | Resumo semanal | ⏳ item 5 |
 
-Ao decidir, registre também no `CLAUDE.md`.
+Ao decidir, registre também no `AGENTS.md`.
 
 ## 17. Glossário
 

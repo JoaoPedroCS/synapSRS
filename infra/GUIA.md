@@ -4,18 +4,21 @@ Como provisionar, com Terraform, a VM pequena que hospeda o site. As decisões e
 
 ---
 
-## Progresso (atualizado em 29/11/2026)
+## Progresso (atualizado em 04/12/2026)
 
-Você está aqui: **a parte de contas do Google (seção 2) está feita, menos ligar a API.** O próximo passo é preparar o computador (seção 0) e depois ligar a API e rodar o `terraform plan` (seções 2.4 e 4).
+Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) já foram aplicadas e a VM está `RUNNING`.** O próximo passo é entrar por SSH e conferir o que o `cloud-init` instalou (seção 7.3).
 
 - [x] Conta de faturamento criada no **teste grátis** (US$ 300, ~R$ 1.830, expira em 28/02/2027) e projeto criado pelo próprio teste.
 - [x] Orçamento `Srs-5dol` criado: R$ 30 por mês (~US$ 5), alertas em 50%, 90% e 100%, sem descontar créditos (seção 2, passo 2).
 - [x] Perfil no Google Developer Program e crédito do AI Pro resgatado (R$ 61,02, validade até 28/11/2027), com "Always use this billing account" marcado (seção 2, passo 3).
 - [x] Billing → Credits conferido: o escopo do crédito inclui todo o Google Cloud, então cobre o IPv4.
 - [ ] Seção 0: preparar o Arch (pacotes, Rust, Docker, Git/GitHub, `gcloud` e os dois logins).
-- [ ] Seção 2, passo 4: ligar a API do Compute Engine.
-- [ ] Seção 4: criar o `terraform.tfvars`, rodar `init`, `validate` e `plan`, e só então aplicar a rede.
-- [ ] Seções 6 e 7: criar o `vm.tf` e o `cloud-init.yaml` (ainda não existem no repositório).
+- [x] Seção 2, passo 4: ligar a API do Compute Engine.
+- [x] Seção 4: criar o `terraform.tfvars`, rodar `init`, `validate` e `plan`, e aplicar a rede: VPC, sub-rede e 2 regras de firewall, 4 recursos criados (feito em 04/12/2026).
+- [x] Seções 6 e 7: criar o `vm.tf`, o `outputs.tf` e o `cloud-init.yaml` (feito em 04/12/2026).
+- [x] Chave SSH `id_ecdsa_gcp` (ECDSA P-384, com passphrase) gerada no PC (feito em 04/12/2026).
+- [x] Seção 7: `terraform plan` e `apply` da VM: 6 recursos no estado, `vm-srs` em `us-east1-b` `RUNNING` (feito em 04/12/2026).
+- [ ] Seção 7.3: entrar por SSH e conferir `cloud-init status`, swap, `ufw`, Docker e Caddy.
 - [ ] **Prazo:** fazer o Upgrade para conta paga antes de 28/02/2027 (ver seção 2, passo 1).
 
 ---
@@ -143,7 +146,7 @@ Conferir:
 ```bash
 gh auth status
 ssh -T git@github.com        # "Hi <usuário>! You've successfully authenticated"
-cd ~/Projects/SRS && git fetch
+cd ~/Projects/synapSRS && git fetch
 ```
 
 ### 0.5 gcloud
@@ -261,12 +264,12 @@ O IP estático é criado no `vm.tf`, junto com a VM, para não ficar reservado s
 ### 7.1 Chave SSH
 
 ```bash
-ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_gcp -C "srs-gcp"
+ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa_gcp -C "srs-pc"
 ```
 
-A chave privada fica só na sua máquina; a pública vai para a VM. Defina uma *passphrase*.
+A chave privada fica só na sua máquina; a pública vai para a VM. Defina uma *passphrase*. Use uma chave por aparelho (troque o comentário `-C`, por exemplo `srs-laptop`). O projeto usa ECDSA P-384 por escolha do dono (alinhado aos padrões CNSA); Ed25519 também seria uma opção segura.
 
-### 7.2 `vm.tf` (a criar)
+### 7.2 `vm.tf` e `outputs.tf`
 
 ```hcl
 resource "google_compute_address" "ip" {
@@ -297,7 +300,7 @@ resource "google_compute_instance" "vm" {
   }
 
   metadata = {
-    ssh-keys               = "deploy:${file(pathexpand("~/.ssh/id_ed25519_gcp.pub"))}"
+    ssh-keys               = "deploy:${file(pathexpand("~/.ssh/id_ecdsa_gcp.pub"))}"
     block-project-ssh-keys = "TRUE"
     enable-oslogin         = "FALSE"
     user-data              = file("${path.module}/cloud-init.yaml")
@@ -307,21 +310,26 @@ resource "google_compute_instance" "vm" {
     ignore_changes = [boot_disk[0].initialize_params[0].image]
   }
 }
+```
 
+E o `outputs.tf`:
+
+```hcl
 output "public_ip" {
-  value = google_compute_address.ip.address
+  description = "IPv4 público da VM (usar no DNS e no SSH)."
+  value       = google_compute_address.ip.address
 }
 ```
 
 - `access_config` dá à VM o IPv4 público.
 - A VM não tem bloco `service_account`: o app não precisa acessar APIs do Google.
 - `ignore_changes` impede que uma imagem mais nova do Ubuntu recrie a VM.
-- O `cloud-init.yaml` (ainda a escrever) cria o swap, liga o `ufw` (22, 80, 443), ativa `unattended-upgrades` e instala Docker e Caddy.
+- O `cloud-init.yaml` (em `infra/`) cria o swap, liga o `ufw` (22, 80, 443), ativa `unattended-upgrades` e instala Docker e Caddy.
 
 ### 7.3 Conectar e conferir
 
 ```bash
-ssh -i ~/.ssh/id_ed25519_gcp deploy@$(terraform output -raw public_ip)
+ssh -i ~/.ssh/id_ecdsa_gcp deploy@$(terraform output -raw public_ip)
 uname -m              # x86_64
 swapon --show
 sudo ufw status
