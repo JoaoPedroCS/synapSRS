@@ -25,11 +25,9 @@ Convenções:
 - [x] Google Cloud: teste grátis ativo, projeto criado, alerta de orçamento (R$ 30 por mês) e crédito do AI Pro resgatado e conferido em Billing → Credits.
 - [x] Google Cloud: **projeto novo dedicado ao SRS** criado pelo terminal, dentro da organização, com nome `SRS-v0` (o ID não está neste arquivo; ver `gcloud config get-value project`). Vinculado à conta de faturamento `My Billing Account` (`billingEnabled: true`).
 - [x] Google Cloud: API do Compute Engine ligada no projeto novo, e `gcloud auth application-default login` feito (credenciais do Terraform).
-- [ ] Google Cloud: apagar o projeto antigo `My First Project` (criado sozinho pelo teste grátis) depois de conferir que está vazio. **Não apagar** o `Default Gemini Project` (é do AI Studio).
 - [x] Terraform: `infra/terraform.tfvars` criado por você, `init`, `validate`, `plan` e **`apply` da rede** feitos: VPC `vpc-srs`, sub-rede `snet-app`, firewalls `allow-ssh` e `allow-web` (feito em 04/12/2026).
 - [x] `infra/.gitignore`: o padrão já está `*.pem` (conferido em 04/12/2026).
 - [ ] **Prazo:** fazer o Upgrade para conta paga antes de 28/02/2027, quando o teste grátis termina.
-- [ ] Azure: o grupo `rg-portfolio` pode ainda existir. Conferir no portal que está vazio e apagá-lo.
 - [x] Repositório: branch `main` e `README.md`.
 - [x] Decisão: **usar frameworks maduros** (Axum, SQLx, Askama, `tower-sessions`, `fsrs`), conforme o `AGENTS.md`.
 - [ ] Repositório: falta `.gitignore` na raiz, `.gitattributes` e `.env.example` (hoje só existe `infra/.gitignore`).
@@ -46,8 +44,6 @@ Convenções:
 - **Estado do Terraform:** `infra/terraform.tfstate` mora só no PC (ignorado pelo Git). Fazer backup fora do repositório; sem ele o Terraform esquece a VM. Rodar o Terraform em outro aparelho exige o estado e `gcloud auth application-default login` lá.
 - **Custo da rede:** VPC, sub-rede e firewall não são cobradas (conhecimento de preços, não visto no `plan`). O que cobra é o IPv4 estático (~US$ 3,65 por mês); conferir em Billing → Reports.
 
-> **Modo de trabalho (regra no `AGENTS.md`, seção 12):** a AI **ensina como fazer** e você executa ou escreve (comandos, Terraform, Rust, Docker, CI, DNS). Ela só faz por você se você pedir.
->
 > **Notas do Google Cloud (04/12/2026):** o nome da organização (`...-org`, criada automaticamente) aparece cinza e não é editável, mesmo com o papel Organization Administrator; não afeta nada. Rede, sub-rede, firewall, projeto e API ligada **não geram custo**; a cobrança só começa com o IPv4 da VM (~US$ 3,65/mês, abatido do crédito). Ainda falta conferir em Billing → Reports qual crédito é consumido primeiro.
 
 ## 2. Visão geral
