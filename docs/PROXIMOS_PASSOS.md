@@ -20,7 +20,7 @@ Convenções:
 - [x] 0.A: backup do `terraform.tfstate` em `~/Projects/synapSRS-infra/`, idêntico ao original (refazer após cada `apply`; falta uma segunda cópia fora do disco) (feito em 04/12/2026).
 - [ ] 0.A: conferir o faturamento (só o IPv4 cobrado, abatido pelo crédito) em Billing → Reports.
 - [x] Domínio **`synapsrs.me`** registrado e registro DNS `A` (`@`) apontando para o IP da VM. `curl -I http://synapsrs.me` respondeu `200` com `Server: Caddy` (página padrão do Caddy), o que prova DNS, firewall da VPC, `ufw` e Caddy funcionando juntos (feito em 04/12/2026). O `CNAME` de `www` aponta para `synapsrs.me.`.
-- [x] DNS: o painel (Advanced DNS) veio com **4 registros `A` do GitHub Pages** (`185.199.108-111.153`) na raiz, que desviariam ~80% do tráfego e quebrariam o certificado. Foram apagados; `getent ahostsv4 synapsrs.me` devolve **só** o IP da VM (feito em 04/12/2026). Sem `dig`/`nslookup` no Arch por padrão: usar `getent` ou `curl` na API DNS-over-HTTPS da Cloudflare.
+- [x] DNS: registros `A` extras do GitHub Pages apagados; só o IP da VM resolve (feito em 04/12/2026).
 - [x] 0.F: **HTTPS no ar** em `https://synapsrs.me` (`HTTP/2 200`; HTTP redireciona com `308`), com `respond` temporário; falta conferir o `www` e o cadeado no navegador (feito em 04/12/2026). Passos usados: escrever o `Caddyfile` com `synapsrs.me, www.synapsrs.me`. Por enquanto com `respond "synapSRS no ar" 200`; trocar por `reverse_proxy 127.0.0.1:3000` quando o app existir. Aplicar na VM com `sudo nano /etc/caddy/Caddyfile` e `sudo systemctl reload caddy`, e acompanhar com `sudo journalctl -u caddy -f`. Decisão pendente: editar direto na VM agora e versionar em `deploy/Caddyfile` no 0.G (sugerido), ou versionar já.
 - [x] Google Cloud: teste grátis ativo, projeto criado, alerta de orçamento (R$ 30 por mês) e crédito do AI Pro resgatado e conferido em Billing → Credits.
 - [x] Google Cloud: **projeto novo dedicado ao SRS** criado pelo terminal, dentro da organização, com nome `SRS-v0` (o ID não está neste arquivo; ver `gcloud config get-value project`). Vinculado à conta de faturamento `My Billing Account` (`billingEnabled: true`).
@@ -44,8 +44,6 @@ Convenções:
 - **Estado do Terraform:** `infra/terraform.tfstate` mora só no PC (ignorado pelo Git). Fazer backup fora do repositório; sem ele o Terraform esquece a VM. Rodar o Terraform em outro aparelho exige o estado e `gcloud auth application-default login` lá.
 - **Custo da rede:** VPC, sub-rede e firewall não são cobradas (conhecimento de preços, não visto no `plan`). O que cobra é o IPv4 estático (~US$ 3,65 por mês); conferir em Billing → Reports.
 
-> **Notas do Google Cloud (04/12/2026):** o nome da organização (`...-org`, criada automaticamente) aparece cinza e não é editável, mesmo com o papel Organization Administrator; não afeta nada. Rede, sub-rede, firewall, projeto e API ligada **não geram custo**; a cobrança só começa com o IPv4 da VM (~US$ 3,65/mês, abatido do crédito). Ainda falta conferir em Billing → Reports qual crédito é consumido primeiro.
-
 ## 2. Visão geral
 
 | # | Entrega | Dias | Status |
@@ -65,38 +63,13 @@ Convenções:
 
 ---
 
-## 3. Contas e computador (só você pode fazer)
-
-- [ ] **GitHub Student Developer Pack** (education.github.com/pack). A aprovação pode levar dias. Dá direito a um domínio grátis por 1 ano.
-- [ ] **Google Cloud: VM grátis e crédito de US$ 10 por mês** (o próximo passo da infra; detalhes em [`infra/GUIA.md`, seção 2](../infra/GUIA.md#2-preparar-o-google-cloud)). Faça na ordem:
-  - [x] Entrar no [console do Google Cloud](https://console.cloud.google.com) com a mesma conta Google que assina o AI Pro.
-  - [x] Criar o projeto e uma conta de faturamento com cartão (feito pelo teste grátis).
-  - [x] **Logo em seguida**, criar o orçamento de R$ 30 por mês (~US$ 5), sem descontar créditos.
-  - [x] ~~Fazer o pagamento único de US$ 5~~ **Não é necessário:** esse pré-pagamento é só da Gemini API (AI Studio). O crédito foi resgatado sem ele.
-  - [x] Conferir que a conta de faturamento está ativa e sem pendências (exigência do free tier).
-  - [x] Criar o perfil no Google Developer Program, resgatar o crédito na conta de faturamento do projeto e marcar "Always use this billing account".
-  - [x] Em Billing → Credits, conferir que o crédito apareceu (R$ 61,02, validade até 28/11/2027) e que o escopo inclui o Compute Engine.
-  - [x] Ligar a API do Compute Engine. A VM só entra no free tier se for `e2-micro`, em `us-east1`, com disco `pd-standard` de até 30 GB (item 0.A).
-  - **PRONTO QUANDO:** o orçamento existe, o crédito aparece em Billing → Credits e a API está ligada.
-  - Opções se o free tier mudar: Hetzner, Contabo ou Vultr (pagos e baratos).
-- [ ] **Neon** (neon.com), plano grátis e sem cartão. **Antes de criar**, confirme as regiões disponíveis no plano Free e escolha a mais próxima da VM (provavelmente **AWS `us-east-1`**, N. Virginia): a latência VM↔banco pesa mais que a latência até o usuário. Guarde a connection string em local seguro.
-  - Opções: Supabase (pausa após ~1 semana parado). Postgres na própria VM não é recomendado com 1 GB, e o backup ficaria com você.
-- [ ] **Resend** (resend.com): 3.000 e-mails/mês e 100/dia, 1 domínio.
-  - Opções: Amazon SES, Brevo, Mailgun, Postmark, ou SMTP com `lettre`.
-- [x] **Domínio**: `synapsrs.me` registrado (feito em 04/12/2026).
-- [ ] Opcional: **Cloudflare** (grátis) para gerenciar o DNS.
-- [ ] **Computador (Arch Linux, x86_64):** Rust (rustup), git, `gh`, Docker, `sqlx-cli`, `cargo-audit`, `cargo-deny`, Terraform e `gcloud`. Passo a passo em [`infra/GUIA.md`, seção 0](../infra/GUIA.md#0-preparar-a-máquina-arch-linux).
-- [ ] **Rust mínimo:** o [Livro](https://doc.rust-lang.org/book), Rustlings, Comprehensive Rust. Leia sobre *ownership* e *borrowing* cedo.
-
----
-
-## 4. Item 0 — Esqueleto no ar
+## 3. Item 0 — Esqueleto no ar
 
 O site mais simples possível (página "olá" e `/health`), mas com **toda** a infraestrutura de produção funcionando. É a etapa mais trabalhosa e a que mais ensina.
 
 ### 0.A Fechar o Terraform
 
-1. Preparar o projeto no Google Cloud (seção 3) e criar o `infra/terraform.tfvars` com `project_id` e `allowed_ssh_cidr` (o seu IP com `/32`).
+1. Criar o `infra/terraform.tfvars` com `project_id` e `allowed_ssh_cidr` (o seu IP com `/32`).
 2. Aplicar a rede: `terraform plan`, ler, e só então `apply` (VPC, sub-rede e duas regras de firewall).
 3. **`infra/vm.tf`**: `google_compute_address` (IP estático, criado **junto** com a VM) e `google_compute_instance` `e2-micro`, com:
    - imagem Ubuntu 24.04 LTS **amd64**;
@@ -173,9 +146,9 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 ---
 
-## 5. Item 1 — Banco conectado (1-2 dias)
+## 4. Item 1 — Banco conectado (1-2 dias)
 
-- **Antes de criar o banco:** confirmar as regiões do Neon Free e criar o projeto na mais próxima da VM (ver seção 3).
+- **Antes de criar o banco:** confirmar as regiões do Neon Free e criar o projeto na mais próxima da VM.
 - SQLx com a `DATABASE_URL` por variável de ambiente, nunca no código.
 - Pool com `acquire_timeout` de ~10 s e uma retentativa, por causa da pausa do Neon.
 - Primeira migração, rodando automaticamente no deploy.
@@ -185,7 +158,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 **PRONTO QUANDO:** `/health` em produção confirma que o banco está acessível.
 
-## 6. Item 2 — Contas de usuário (3-4 dias)
+## 5. Item 2 — Contas de usuário (3-4 dias)
 
 A parte mais delicada em segurança. Leia o código com cuidado.
 
@@ -198,7 +171,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 **PRONTO QUANDO:** você cria conta no ar, sai e entra de novo. A página protegida só abre logado, e tentativas repetidas são bloqueadas.
 
-## 7. Item 3 — Itens e perguntas (4 dias)
+## 6. Item 3 — Itens e perguntas (4 dias)
 
 - Tabelas `items` e `cards` (conteúdo em `payload` JSONB).
 - CRUD de itens e perguntas.
@@ -215,7 +188,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 **PRONTO QUANDO:** você cola 5 perguntas, vê a pré-visualização, salva e as encontra no item.
 
-## 8. Item 4 — Revisão e repetição espaçada (4 dias)
+## 7. Item 4 — Revisão e repetição espaçada (4 dias)
 
 - Crate `fsrs`, encapsulado em `srs-core`. Exercício opcional: um SM-2 à mão, só para entender o cálculo.
 - O estado do algoritmo fica no cartão. `review_logs` só recebe inserções.
@@ -226,7 +199,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 **PRONTO QUANDO:** você revisa 3 cartões, as datas mudam conforme a nota e o contador cai.
 
-## 9. Item 5 — Lembretes por e-mail (3-4 dias)
+## 8. Item 5 — Lembretes por e-mail (3-4 dias)
 
 - Subcomando `app send-reminders`.
 - Idempotência: `reminder_sends` com chave única `(user_id, date_key)`.
@@ -241,7 +214,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 > **Fim do MVP. Use o site por uma semana antes de seguir.**
 
-## 10. Item 6 — Recuperação de senha (2 dias)
+## 9. Item 6 — Recuperação de senha (2 dias)
 
 - Token aleatório, de uso único, com validade curta; no banco fica só o hash.
 - A mesma mensagem exista ou não o e-mail, com limite de tentativas.
@@ -250,7 +223,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 **PRONTO QUANDO:** você troca a senha pelo e-mail e o link antigo para de funcionar.
 
-## 11. Item 7 — Logs, alertas, backup e rollback (2 dias)
+## 10. Item 7 — Logs, alertas, backup e rollback (2 dias)
 
 - `tracing`, sem nunca registrar senha, token ou cookie. Para ver os logs: journald/Docker *(padrão)*, Grafana Cloud, Better Stack, Sentry.
 - Monitor de disponibilidade: UptimeRobot ou Better Stack.
@@ -261,7 +234,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 **PRONTO QUANDO:** você derruba o site de propósito e recebe o alerta, restaura um backup num banco de teste e faz rollback em minutos.
 
-## 12. Item 8 — Sistema de módulos (3 dias)
+## 11. Item 8 — Sistema de módulos (3 dias)
 
 - Trait `CardType` e `Registry`, com o comportamento atual movido para o módulo `generic`.
 - O `srs-core` não depende de nenhum módulo (o Cargo garante isso).
@@ -270,7 +243,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 **PRONTO QUANDO:** tudo funciona como antes, e um módulo novo só exige uma pasta e um registro.
 
-## 13. Item 9 — Vitrine de portfólio (1 dia)
+## 12. Item 9 — Vitrine de portfólio (1 dia)
 
 - README com o link do site no ar, um vídeo de ~2 min, um diagrama (Mermaid) e uma seção "por que construí e o que aprendi".
 - Números: cobertura de testes, tempo de resposta, custo mensal.
@@ -278,7 +251,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 ---
 
-## 14. Trabalhando com a AI
+## 13. Trabalhando com a AI
 
 - Peça um plano curto antes do código e leia antes de aprovar.
 - Uma coisa por vez, cada uma no ar.
@@ -287,13 +260,13 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 - Atenção redobrada em: login, recuperação de senha, datas e fusos, filtros por usuário.
 - Biblioteca nova? Pergunte por quê e quais são as alternativas.
 
-## 15. Cuidados gerais
+## 14. Cuidados gerais
 
 - **Custos:** a meta é não gastar do próprio bolso além do domínio depois do primeiro ano. Não há pagamento de ativação: o pré-pagamento de US$ 5 é só da Gemini API. O IPv4 sai do crédito do AI Pro; sem a assinatura, você paga por ele. A conta está no teste grátis até 28/02/2027: faça o Upgrade antes disso, senão os recursos são parados. Acompanhe o faturamento e mantenha o alerta, que avisa mas não limita o gasto.
 - **Segredos:** nunca no repositório; só em variáveis de ambiente e nos *secrets* do GitHub. Se um segredo vazar no Git, apagar o arquivo não basta: troque o segredo.
 - **Dados de terceiros:** guarde o mínimo (só o e-mail). Tenha exclusão de conta. Em testes, use dados falsos.
 
-## 16. Decisões
+## 15. Decisões
 
 | Decisão | Status |
 |---|---|
@@ -309,7 +282,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 Ao decidir, registre também no `AGENTS.md`.
 
-## 17. Glossário
+## 16. Glossário
 
 | Termo | Significado |
 |---|---|
