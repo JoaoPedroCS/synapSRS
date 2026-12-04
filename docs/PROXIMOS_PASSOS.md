@@ -37,7 +37,7 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 **0.D Repositório** (DevOps)
 - [x] Branch `main` e `README.md`.
 - [x] `.gitignore`, `.gitattributes` e `.env.example` na raiz (feito em 04/12/2026).
-- [ ] Repositório público (antes, conferir o histórico do Git: o *subscription ID* da Azure está nele).
+- [x] Repositório público (feito em 04/12/2026).
 
 **0.E Workspace Cargo e o "olá"** (Backend)
 - [ ] `Cargo.toml` de workspace com `srs-core`, `modules` e `app`.
@@ -219,7 +219,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 - Branch `main` e `README.md`.
 - `.gitignore` na raiz (ignorando `/target/` e `.env`, mas não `.env.example`), `.gitattributes` com `* text=auto eol=lf` e `.env.example` sem valores reais.
-- Repositório **público**. Hoje ele está privado. Público dá Actions grátis e serve de portfólio. Antes de abrir, lembre que o *subscription ID* da Azure está no histórico do Git. Ele não é senha, mas é bom estar ciente.
+- Repositório **público**: dá Actions grátis e serve de portfólio.
 
 ### 0.E Workspace Cargo e o "olá"
 
