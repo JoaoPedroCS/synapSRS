@@ -28,6 +28,8 @@ Regras desse modo de trabalho:
 
 Dentro do escopo:
 - Cadastro, login, logout e recuperação de senha por e-mail.
+- Troca de senha estando logado (pede a senha atual; desconecta as outras sessões).
+- **Confirmação de e-mail:** o site só envia lembretes para um e-mail confirmado pelo dono (link enviado por e-mail). Evita mandar e-mail para quem não pediu.
 - Criar um **item de aprendizado** (título + notas opcionais).
 - Colar **uma ou várias perguntas** de uma vez para esse item (formato na seção 8).
 - Tela de **revisão**: mostra as perguntas devidas hoje, a pessoa responde (campo de texto), vê a resposta de referência (se houver) e se autoavalia: Errei / Difícil / Bom / Fácil.
@@ -88,6 +90,7 @@ Regras de arquitetura:
 - **Axum** + **Tokio** para o servidor web.
 - **Askama** (templates verificados na compilação) + **HTMX** + CSS simples ou Tailwind. Sem frontend em SPA no MVP.
 - **PostgreSQL** (Neon) com **SQLx** (queries checadas na compilação, migrações versionadas, modo offline no CI).
+  - **Não manter o Neon acordado à toa:** acordado 24 h, ele gasta ~182 CU-horas/mês (na menor máquina, 0,25 CU) e o Free dá 100; ao estourar, o banco para até o mês seguinte. Por isso: `/health` **não** toca no banco (é a rota do monitor de disponibilidade, que chama com frequência); `/health/db` checa o banco e só o `deploy.sh` a chama; a limpeza de sessões expiradas do `tower-sessions` roda em intervalo de horas, não minutos; nada no app consulta o banco em laço; por garantia, o pool fecha conexões ociosas (`min_connections` 0 e `idle_timeout` abaixo de 5 min).
   - Pool com `acquire_timeout` de ~10 s e uma retentativa: o Neon Free suspende após 5 min ocioso e a primeira consulta depois disso demora algumas centenas de milissegundos a mais. Aceitável; só não pode virar erro para o usuário.
 - Senhas: crate `argon2` (Argon2id). Sessões: `tower-sessions` com armazenamento no Postgres, cookie `httpOnly`, `Secure`, `SameSite=Lax`.
 - SRS: crate `fsrs`. Não implementar o algoritmo à mão, só encapsulá-lo em `srs-core`.
@@ -131,7 +134,8 @@ Regras: nunca ligar cartão em um provedor sem alarme de orçamento. Não coloca
 
 ## 7. Modelo de dados (rascunho)
 
-- `users`: id, email (único), password_hash, timezone, reminder_hour, reminders_enabled, created_at.
+- `users`: id, email (único), email_verified_at, password_hash, timezone, reminder_hour, reminders_enabled, created_at.
+- `email_verifications`: user_id, token_hash, expires_at, used_at.
 - `items`: id, user_id, title, notes, module_key (padrão `generic`), created_at.
 - `cards`: id, item_id, user_id, type, payload (JSONB), e o estado do SRS (due_at, stability, difficulty, state, reps, lapses, last_review_at).
 - `review_logs`: id, card_id, user_id, rating, reviewed_at, duração. Somente inserção.
@@ -182,11 +186,11 @@ Cada mini-projeto termina **em produção**, com algo que dá para ver no site.
 | # | Entrega (já online ao final) | Dias |
 |---|---|---|
 | 0 | Esqueleto no ar: workspace Cargo, rota `/health` e página inicial, Docker, VM no Google Cloud (Terraform), Caddy com HTTPS, domínio, CI (fmt, clippy, test) e deploy automático no push para a `main` | 3-4 |
-| 1 | Banco conectado: Neon, migrações SQLx rodando no deploy, `/health` checando o banco | 1-2 |
-| 2 | Auth: cadastro, login, logout, sessão, CSRF, rate limit | 3-4 |
+| 1 | Banco conectado: Neon, migrações SQLx rodando no deploy, rota `/health/db` checando o banco | 1-2 |
+| 2 | Auth: cadastro, login, logout, troca de senha logado, sessão, CSRF, rate limit | 3-4 |
 | 3 | Itens e perguntas: CRUD, parser de colagem em massa e pré-visualização | 4 |
 | 4 | Revisão: fila do dia, responder, autoavaliar, reagendar (`fsrs`) | 4 |
-| 5 | Lembretes: subcomando, e-mail diário, idempotência, retentativas, timer no servidor (inclui SPF/DKIM/DMARC) | 3-4 |
+| 5 | Lembretes: confirmação de e-mail, subcomando, e-mail diário só para e-mail confirmado, idempotência, retentativas, timer no servidor (inclui SPF/DKIM/DMARC) | 3-4 |
 | 6 | Recuperação de senha por e-mail | 2 |
 | 7 | Observabilidade e backup: logs com `tracing`, alerta simples de erro, backup do banco, rollback testado | 2 |
 | 8 | Trait `CardType` e `Registry` (extrair o `generic` para dentro deles) | 3 |
@@ -194,7 +198,7 @@ Cada mini-projeto termina **em produção**, com algo que dá para ver no site.
 
 Detalhamento do item 0 (esqueleto no ar), nesta ordem:
 1. Provisionar com Terraform (`infra/`): VPC, sub-rede e firewall (SSH só do IP do dono; 80/443 abertos); depois, a VM `e2-micro` com Ubuntu 24.04 amd64, disco `pd-standard` de 30 GB e IP público estático. Criar o alerta de orçamento no Billing antes do primeiro `apply`.
-2. Criar o repositório no GitHub (público), com `.gitignore` (incluindo `.env`), `.env.example`, `.gitattributes`, README inicial e proteção da `main` exigindo o CI.
+2. Criar o repositório no GitHub (público), com `.gitignore` (incluindo `.env`), `.env.example`, `.gitattributes` e README inicial. Sem proteção da `main` exigindo o CI: o push é direto na `main`, e o que protege a produção é o deploy só acontecer com o CI verde.
 3. Workspace Cargo com Axum: página inicial e rota `/health`, com testes.
 4. `Dockerfile` multi-stage que gera a imagem final enxuta.
 5. Workflow do CI: `fmt`, `clippy`, `test`, `audit`; e build da imagem `linux/amd64` publicada no ghcr.io.
@@ -203,7 +207,7 @@ Detalhamento do item 0 (esqueleto no ar), nesta ordem:
 8. Deploy automático por **pull**: após o CI passar na `main`, ele publica a imagem no ghcr.io; a VM busca a imagem nova (timer do systemd ou Watchtower) e reinicia o contêiner, **mantendo a tag anterior** para rollback. Assim o firewall não precisa liberar SSH para o GitHub Actions (que não tem IP fixo).
 9. Verificar `https://<domínio>/health` no ar.
 
-Primeira meta: terminar do 0 ao 5 (~18-22 dias) e usar de verdade por uma semana antes de ir adiante. O item 0 é o mais trabalhoso por reunir infra pela primeira vez, mas é o que mais ensina e o que torna todo o resto mais rápido.
+Primeira meta: terminar do 0 ao 6 (~20-24 dias; a recuperação de senha entra no MVP porque reaproveita o e-mail e o token do item 5) e usar de verdade por uma semana antes de ir adiante. O item 0 é o mais trabalhoso por reunir infra pela primeira vez, mas é o que mais ensina e o que torna todo o resto mais rápido.
 
 Depois do MVP (ideias, não comprometidas): módulo de chinês (hanzi/pinyin, tons), módulo de Python (desafios com testes automáticos e correção automática), geração de perguntas com LLM, estatísticas de estudo.
 

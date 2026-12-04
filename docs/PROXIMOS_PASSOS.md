@@ -32,7 +32,6 @@ Cada item termina em produção. Os detalhes de cada passo estão nas seções 3
 - [x] Branch `main` e `README.md`.
 - [x] `.gitignore`, `.gitattributes` e `.env.example` na raiz (feito em 04/12/2026).
 - [ ] Repositório público (antes, conferir o histórico do Git: o *subscription ID* da Azure está nele).
-- [ ] Proteção da `main` exigindo o CI (depois do 0.E).
 
 **0.C Workspace Cargo e o "olá"**
 - [ ] `Cargo.toml` de workspace com `srs-core`, `modules` e `app`.
@@ -74,7 +73,7 @@ Cada item termina em produção. Os detalhes de cada passo estão nas seções 3
 - [ ] SQLx com `DATABASE_URL` por variável de ambiente.
 - [ ] Pool com `acquire_timeout` de ~10 s e uma retentativa.
 - [ ] Primeira migração, rodando no deploy.
-- [ ] `/health` testa o banco.
+- [ ] Rota `/health/db` testa o banco; `/health` continua sem tocar nele (para o Neon poder dormir).
 - [ ] ADR da região.
 
 ---
@@ -85,7 +84,8 @@ Cada item termina em produção. Os detalhes de cada passo estão nas seções 3
 - [ ] Argon2id e sessões com `tower-sessions` no Postgres.
 - [ ] CSRF em todo POST e limite de tentativas no login.
 - [ ] Erro de login que não revela se o e-mail existe.
-- [ ] Testes de cadastro, login, logout e acesso negado.
+- [ ] Troca de senha logado: pede a senha atual e desconecta as outras sessões.
+- [ ] Testes de cadastro, login, logout, troca de senha e acesso negado.
 
 ---
 
@@ -113,6 +113,7 @@ Cada item termina em produção. Os detalhes de cada passo estão nas seções 3
 ### Item 5 — Lembretes por e-mail
 
 - [ ] Subcomando `app send-reminders`.
+- [ ] Confirmação de e-mail: link com token (aleatório, uso único, validade curta, só o hash no banco); lembretes só para e-mail confirmado.
 - [ ] Idempotência com `reminder_sends`.
 - [ ] Retentativas no envio.
 - [ ] systemd timer na VM.
@@ -120,16 +121,16 @@ Cada item termina em produção. Os detalhes de cada passo estão nas seções 3
 - [ ] Respeitar o fuso e o horário, com link para desligar os lembretes.
 - [ ] Decidir: fuso no cadastro ou detectado; lembrete só diário ou também semanal.
 
-> **Fim do MVP. Use o site por uma semana antes de seguir.**
-
 ---
 
-### Item 6 — Recuperação de senha
+### Item 6 — Recuperação de senha (faz parte do MVP)
 
 - [ ] Token aleatório, de uso único, com validade curta e só o hash no banco.
 - [ ] Mesma mensagem exista ou não o e-mail, com limite de tentativas.
 - [ ] Invalidar as sessões antigas depois da troca.
 - [ ] Testes de token expirado, reutilizado e inválido.
+
+> **Fim do MVP. Use o site por uma semana antes de seguir.**
 
 ---
 
@@ -180,8 +181,8 @@ Cada item termina em produção. Os detalhes de cada passo estão nas seções 3
 | 3 | Itens e perguntas (com colagem em massa) | 4 | |
 | 4 | Revisão e repetição espaçada | 4 | |
 | 5 | E-mails diários de lembrete | 3-4 | |
-| | **MVP usável: ~18-22 dias. Use por uma semana antes de seguir.** | | |
 | 6 | Recuperação de senha | 2 | |
+| | **MVP usável: ~20-24 dias. Use por uma semana antes de seguir.** | | |
 | 7 | Logs, alertas, backup e rollback | 2 | |
 | 8 | Sistema de módulos (`CardType` e `Registry`) | 3 | |
 | 9 | Vitrine de portfólio | 1 | |
@@ -213,7 +214,6 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 - [x] Branch `main` e `README.md`.
 - [ ] `.gitignore` na raiz (ignorando `/target/` e `.env`, mas não `.env.example`), `.gitattributes` com `* text=auto eol=lf` e `.env.example` sem valores reais.
 - [ ] Repositório **público**. Hoje ele está privado. Público dá Actions grátis e serve de portfólio. Antes de abrir, lembre que o *subscription ID* da Azure está no histórico do Git. Ele não é senha, mas é bom estar ciente.
-- [ ] Proteção da `main` exigindo o CI (depois do 0.E).
 
 ### 0.C Workspace Cargo e o "olá"
 
@@ -239,7 +239,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 1. `ci.yml` em PR e em push na `main`: `fmt`, `clippy`, `test`, `cargo audit` (e `cargo deny` quando houver um `deny.toml`).
 2. Imagem `linux/amd64`, compilada em `ubuntu-latest` e publicada no `ghcr.io`, com as tags `sha-<commit>` e `latest`.
 3. Cache com `Swatinem/rust-cache`.
-4. Ligar a proteção da `main` exigindo o CI.
+4. Sem proteção da `main` exigindo o CI: como o push é direto na `main`, ela bloquearia os seus próprios pushes. Quem protege o site é o deploy, que só acontece com o CI verde.
 
 **PRONTO QUANDO:** o CI fica verde e o ghcr.io tem a imagem.
 
@@ -264,7 +264,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
    - **Pull na VM** *(recomendado)*: um systemd timer checa o ghcr.io a cada minuto, ou usa-se o Watchtower. O GitHub não precisa de nenhum acesso à VM.
    - Push por SSH: exige liberar as faixas de IP do GitHub ou usar Tailscale. Descartado no `AGENTS.md`, que já descreve o pull.
 2. `deploy/docker-compose.yml` para o app (o Caddy fica no host).
-3. `deploy.sh`: baixa a imagem nova, grava a tag anterior em `previous_tag`, sobe a nova e checa `/health`. Se falhar, volta sozinho.
+3. `deploy.sh`: baixa a imagem nova, grava a tag anterior em `previous_tag`, sobe a nova e checa `/health` (a partir do item 1, também `/health/db`). Se falhar, volta sozinho.
 4. **Testar o rollback de propósito** com uma versão quebrada.
 
 **PRONTO QUANDO:** você muda uma palavra na página, faz o merge, e em poucos minutos a mudança está no ar sem você entrar na VM.
@@ -277,11 +277,12 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 - SQLx com a `DATABASE_URL` por variável de ambiente, nunca no código.
 - Pool com `acquire_timeout` de ~10 s e uma retentativa, por causa da pausa do Neon.
 - Primeira migração, rodando automaticamente no deploy.
-- `/health` também testa o banco.
+- Rota nova `/health/db`, que testa o banco. O `/health` continua **sem** tocar no banco. Motivo: o Neon Free dorme após 5 min sem uso, e é assim que ele cabe na cota (100 CU-horas/mês; acordado o mês todo, gastaria ~182). O monitor de disponibilidade chama o `/health` a cada poucos minutos; se essa rota consultasse o banco, ele nunca dormiria e a cota acabaria no meio do mês. O `/health/db` é chamado só pelo `deploy.sh`.
+- Pela mesma razão, a limpeza de sessões expiradas do `tower-sessions` (item 2) roda a cada poucas horas, não a cada minuto.
 - Opções: SQLx *(padrão)*, Diesel, SeaORM.
 - ADR da região: medir a latência VM↔banco e usuário↔VM e registrar a região do Neon escolhida e o porquê.
 
-**PRONTO QUANDO:** `/health` em produção confirma que o banco está acessível.
+**PRONTO QUANDO:** `/health/db` em produção confirma que o banco está acessível, e o painel do Neon mostra o banco dormindo quando ninguém usa o site.
 
 ## 5. Item 2 — Contas de usuário (3-4 dias)
 
@@ -291,7 +292,8 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 - Argon2id para senhas. Sessões com `tower-sessions` no Postgres, cookie `httpOnly`, `Secure` e `SameSite=Lax`.
 - CSRF em todo POST e limite de tentativas no login (`tower_governor`).
 - Erro de login que não revela se o e-mail existe.
-- Testes de cadastro, login, logout e acesso negado.
+- Troca de senha estando logado: pede a senha atual (se alguém pegar o computador com a sessão aberta, não consegue trocar a senha), grava o novo hash Argon2id e desconecta as outras sessões.
+- Testes de cadastro, login, logout, troca de senha (com senha atual errada também) e acesso negado.
 - Para depois: login com Google/GitHub, link mágico, passkeys.
 
 **PRONTO QUANDO:** você cria conta no ar, sai e entra de novo. A página protegida só abre logado, e tentativas repetidas são bloqueadas.
@@ -327,6 +329,7 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 ## 8. Item 5 — Lembretes por e-mail (3-4 dias)
 
 - Subcomando `app send-reminders`.
+- **Confirmação de e-mail** antes de qualquer lembrete: o site manda um link com token, e só depois do clique o e-mail conta como confirmado (`email_verified_at`). Sem isso, alguém poderia cadastrar o e-mail de outra pessoa e fazê-la receber lembretes. Token como o da recuperação de senha: aleatório, uso único, validade curta, só o hash no banco.
 - Idempotência: `reminder_sends` com chave única `(user_id, date_key)`.
 - Retentativas no envio.
 - Agendamento: systemd timer na VM *(padrão)*. Alternativas: cron, schedule do GitHub Actions (pode atrasar), agendador dentro do app (morre junto com ele) ou `apalis`.
@@ -337,9 +340,10 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 **PRONTO QUANDO:** um cartão vence e o e-mail chega na caixa de entrada (não no spam), no horário certo, uma única vez.
 
-> **Fim do MVP. Use o site por uma semana antes de seguir.**
+## 9. Item 6 — Recuperação de senha (2 dias, faz parte do MVP)
 
-## 9. Item 6 — Recuperação de senha (2 dias)
+Vem logo depois do item 5 para aproveitar o que ele já montou: o envio de e-mail e o token da confirmação de e-mail (o mecanismo é o mesmo).
+
 
 - Token aleatório, de uso único, com validade curta; no banco fica só o hash.
 - A mesma mensagem exista ou não o e-mail, com limite de tentativas.
@@ -348,10 +352,12 @@ A parte mais delicada em segurança. Leia o código com cuidado.
 
 **PRONTO QUANDO:** você troca a senha pelo e-mail e o link antigo para de funcionar.
 
+> **Fim do MVP. Use o site por uma semana antes de seguir.**
+
 ## 10. Item 7 — Logs, alertas, backup e rollback (2 dias)
 
 - `tracing`, sem nunca registrar senha, token ou cookie. Para ver os logs: journald/Docker *(padrão)*, Grafana Cloud, Better Stack, Sentry.
-- Monitor de disponibilidade: UptimeRobot ou Better Stack.
+- Monitor de disponibilidade: UptimeRobot ou Better Stack, chamando só o `/health` (nunca o `/health/db`, para não manter o Neon acordado).
 - Backup: `pg_dump` diário para fora da VM (Cloudflare R2, Backblaze B2, Google Cloud Storage).
 - **Testar** a restauração e o rollback.
 - Teste de carga com k6 e metas de p95/p99 (ver seção 5 do `AGENTS.md`). ADR "performance sem truques": metas, resultado medido e o que ficou de fora de propósito.
