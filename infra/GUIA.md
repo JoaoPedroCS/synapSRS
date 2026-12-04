@@ -1,6 +1,6 @@
 # Guia: Terraform + Google Cloud (VM do SRS)
 
-Como provisionar, com Terraform, a VM pequena que hospeda o site. As decisões e os motivos estão no [ADR 0004](../docs/adr/0004-hospedagem-google-cloud.md). Preços e limites mudam: confira nas páginas oficiais.
+Como provisionar, com Terraform, a VM pequena que hospeda o site. As decisões e os motivos estão no ADR-04 de [`docs/DECISOES.md`](../docs/DECISOES.md). Preços e limites mudam: confira nas páginas oficiais.
 
 ---
 
@@ -16,7 +16,7 @@ Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) estão
 ---
 
 **0.A Conta e custos do Google Cloud (seção 2)**
-- [x] Conta de faturamento no **teste grátis** (US$ 300, expira em 28/02/2027) e projeto criado pelo teste.
+- [x] Conta de faturamento e projeto criados.
 - [x] Orçamento `Srs-5dol`: R$ 30 por mês (~US$ 5), alertas em 50%, 90% e 100%, sem descontar créditos.
 - [x] Google Developer Program e crédito do AI Pro resgatado (R$ 61,02, validade até 28/11/2027), com "Always use this billing account".
 - [x] Billing → Credits conferido: o escopo inclui todo o Google Cloud, então cobre o IPv4.
@@ -195,7 +195,7 @@ O `terraform.tfstate` registra o que o Terraform criou. Ele não vai para o Git.
 
 Tudo isto vem **antes** do primeiro `apply`.
 
-1. Criar o projeto e ligá-lo a uma conta de faturamento (o free tier exige uma). A conta nova começa no [teste grátis](https://docs.cloud.google.com/free/docs/free-cloud-features) (US$ 300 por 90 dias). Se ele acabar sem o **Upgrade** para conta paga, os recursos são parados e, depois de 30 dias de carência, apagados. Com o Upgrade, os recursos continuam, o crédito que sobrar vale até o fim do prazo original e o free tier permanece; o que passar disso vai para o cartão, então mantenha o orçamento.
+1. Criar o projeto e ligá-lo a uma conta de faturamento (o free tier exige uma). O que passar dos créditos e do free tier vai para o cartão, então mantenha o orçamento.
    ```bash
    gcloud projects create <PROJECT_ID>
    gcloud config set project <PROJECT_ID>
@@ -204,10 +204,9 @@ Tudo isto vem **antes** do primeiro `apply`.
    gcloud auth application-default set-quota-project <PROJECT_ID>
    ```
 2. **Orçamento** (Billing → Budgets & alerts), logo depois de ligar o cartão: US$ 5 por mês, alertas em 50%, 90% e 100%. Desmarque os créditos no cálculo; senão o crédito esconde o gasto. O alerta só avisa.
-3. **Crédito do AI Pro (sem pagamento de US$ 5):**
-   - Não é preciso pagar nada para resgatar o crédito. O pré-pagamento mínimo de US$ 5 da [documentação de faturamento da Gemini API](https://ai.google.dev/gemini-api/docs/billing) vale só para usar a Gemini API (AI Studio): o saldo não paga o Compute Engine nem é exigido pelo free tier. Confirmado na prática em 29/11/2026, quando o crédito foi resgatado sem esse pagamento. Só faça o pré-pagamento se for usar a Gemini API.
+3. **Crédito do AI Pro:**
    - Criar o perfil no Google Developer Program, resgatar o crédito na página de [benefícios](https://developers.google.com/profile/help/benefits) e marcar "Always use this billing account" (senão o resgate é manual todo mês). Cada parcela vence em 1 ano.
-   - Em Billing → Credits, conferir o escopo. Em 29/11/2026 ele aparecia como "all of Google Cloud Platform and Google Maps APIs", o que inclui o Compute Engine (as páginas do programa não o citam pelo nome, por isso vale conferir na sua conta). Com dois créditos na conta (teste grátis e AI Pro), a ordem de consumo não está documentada: veja em Credits qual saldo diminui.
+   - Em Billing → Credits, conferir que o escopo inclui o Compute Engine.
 4. Ligar a API:
    ```bash
    gcloud services enable compute.googleapis.com
@@ -340,6 +339,7 @@ output "public_ip" {
 - `access_config` dá à VM o IPv4 público.
 - A VM não tem bloco `service_account`: o app não precisa acessar APIs do Google.
 - `ignore_changes` impede que uma imagem mais nova do Ubuntu recrie a VM.
+- O `cloud-init` roda só no primeiro boot. Mudar o `user-data` depois faz o Terraform propor **recriar a VM** (`forces replacement`). Log do boot: `/var/log/cloud-init-output.log`.
 - O `cloud-init.yaml` (em `infra/`) cria o swap, liga o `ufw` (22, 80, 443), ativa `unattended-upgrades` e instala Docker e Caddy.
 
 ### 7.3 Conectar e conferir

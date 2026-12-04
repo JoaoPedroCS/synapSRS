@@ -13,7 +13,7 @@ Rust (Axum, Tokio, Askama, HTMX), PostgreSQL (Neon) com SQLx, algoritmo FSRS, e-
 ```
 crates/         código Rust (srs-core, modules, app) — em breve
 infra/          Terraform do Google Cloud (ver infra/GUIA.md)
-docs/           plano de próximos passos; ADRs em docs/adr/
+docs/           plano de próximos passos e decisões (DECISOES.md)
 AGENTS.md       decisões e regras do projeto
 ```
 

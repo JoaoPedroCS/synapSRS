@@ -61,7 +61,7 @@ crates/
       auth/  email/  jobs/  db/  web/
     migrations/            # SQLx
     templates/             # Askama
-docs/adr/                  # decisões de arquitetura
+docs/DECISOES.md           # decisões (ADRs), em aberto e histórico
 infra/                     # Terraform do Google Cloud e GUIA.md (fora do workspace Cargo)
 ```
 
@@ -107,30 +107,28 @@ Fazer:
 - Pool de conexões dimensionado para a VM (poucas conexões; o Neon limita conexões), statements preparados (o SQLx já faz), índices certos e conferidos com `EXPLAIN`.
 - Servir direto pelo Axum atrás do Caddy; sem camadas de middleware desnecessárias.
 - Imagem Docker enxuta; o app deve caber com folga em 1 GB (a VM também roda Docker, Caddy e o sistema).
-- **Medir antes de otimizar:** testes de carga com k6 e metas de p95/p99 documentadas; registrar o resultado em um ADR.
+- **Medir antes de otimizar:** testes de carga com k6 e metas de p95/p99 documentadas; registrar o resultado em `docs/DECISOES.md`.
 - Batching de escrita só se a medição apontar gargalo.
 
 Não fazer:
 - Parser HTTP ou JSON próprio, `io_uring`, `unsafe` para ganhar velocidade.
 - Afrouxar durabilidade (por exemplo, fsync desligado) para ganhar velocidade.
 
-## 6. Custos (meta: R$ 0 do próprio bolso, sem pagamento de ativação; o IPv4 sai do crédito mensal do Google AI Pro)
+## 6. Custos (meta: R$ 0 do próprio bolso; o IPv4 sai do crédito mensal do Google AI Pro)
 
 | Peça | Opção gratuita | Observações (verificar antes de depender) |
 |---|---|---|
 | Servidor | Google Cloud `e2-micro` (x86_64, 1 GB, `us-east1`) | Free tier: horas de uma `e2-micro` por mês, 30 GB de disco **padrão** (`pd-standard`) e 1 GB de saída de rede a partir da América do Norte (exceto China e Austrália). Uma segunda VM não é grátis. |
-| IPv4 público | Crédito do Google AI Pro (US$ 10/mês) | ~US$ 3,65/mês em uso (US$ 0,005/h). IP reservado e não anexado custa mais: reservar só junto com a VM e liberar se ela for apagada. O crédito precisa ser resgatado (Developer Program + conta de faturamento) e cada parcela vence em 1 ano. Em 29/11/2026, Billing → Credits mostrava o escopo como "all of Google Cloud Platform and Google Maps APIs", o que inclui o Compute Engine. Falta conferir, no primeiro relatório de faturamento, qual crédito (teste grátis ou AI Pro) é consumido primeiro. |
+| IPv4 público | Crédito do Google AI Pro (US$ 10/mês) | ~US$ 3,65/mês em uso. IP reservado e não anexado custa mais: reservar só junto com a VM e liberar se ela for apagada. |
 | Banco | Neon Free | 1 GB por projeto e 100 CU-horas/mês; suspende após 5 min ocioso (primeira consulta ~centenas de ms mais lenta, aceitável). Branches por PR úteis para testes. Criar o projeto na região **mais próxima da VM** (provavelmente AWS `us-east-1`, N. Virginia; confirmar no plano Free), porque a latência VM↔banco pesa mais que a latência até o usuário. |
 | E-mail | Resend Free | 3.000 e-mails/mês e 100/dia, 1 domínio. Equivale a ~100 pessoas recebendo lembrete diário. |
-| Domínio | Pack de estudante do GitHub | 1 ano grátis por parceiros (ex.: .me, .tech). Conferir a oferta atual. Depois, domínios custam algo como R$ 40-60/ano. |
+| Domínio | Pack de estudante do GitHub | 1 ano grátis por parceiros (ex.: .me, .tech). Conferir a oferta atual. Depois, a renovação do `.me` custa ~US$ 20/ano (conferir). |
 | HTTPS | Caddy na VM (Let's Encrypt) | Automático. |
 | CI | GitHub Actions | Gratuito em repositório público. |
 
 Regras: nunca ligar cartão em um provedor sem alarme de orçamento. Não colocar dados reais de terceiros em ambientes de teste.
 - Acompanhar o gasto e o saldo do crédito em Billing (Reports e Credits). Criar um orçamento de US$ 5/mês com alertas, calculado **sem descontar os créditos**. O alerta só avisa; não limita o gasto.
 - Se a assinatura do Google AI Pro acabar, a VM continua no free tier, mas o IPv4 passa a ser cobrado.
-- Não existe pagamento obrigatório de US$ 5: esse pré-pagamento é só da Gemini API (AI Studio). Ele não paga a VM e não é exigido para resgatar o crédito (confirmado em 29/11/2026).
-- A conta de faturamento está no **teste grátis** (US$ 300, expira em 28/02/2027). Fazer o **Upgrade** para conta paga antes dessa data, senão os recursos são parados e depois apagados. Com a conta paga, o que passar dos créditos e do free tier vai para o cartão.
 
 ## 7. Modelo de dados (rascunho)
 
@@ -171,7 +169,7 @@ A resposta é opcional. Mostrar uma pré-visualização antes de salvar. O parse
 - Entrada validada na borda. Queries parametrizadas (SQLx). Saída HTML escapada (Askama faz isso por padrão; não desligar).
 - Cabeçalhos de segurança (CSP, `X-Content-Type-Options`, HSTS).
 - Segredos só em variáveis de ambiente. Manter `.env.example` sem valores reais.
-- Evitar `unsafe`. Se for preciso, justificar em comentário e ADR.
+- Evitar `unsafe`. Se for preciso, justificar em comentário e em `docs/DECISOES.md`.
 - `cargo audit` e `cargo deny` no CI.
 - Mudanças em `auth/`: escrever testes e explicar o que mudou.
 - Dados pessoais mínimos (só e-mail). Rota de exclusão de conta (LGPD).
@@ -215,7 +213,7 @@ Depois do MVP (ideias, não comprometidas): módulo de chinês (hanzi/pinyin, to
 
 - Commits no padrão Conventional Commits (`feat:`, `fix:`, `docs:`...).
 - Mudanças pequenas, uma coisa por commit.
-- Decisões de arquitetura importantes viram um ADR curto em `docs/adr/`.
+- Toda decisão importante vira uma entrada curta (ADR) em `docs/DECISOES.md`, o único lugar com decisões; os outros docs só apontam para lá.
 - Nomes de código em inglês. Textos para o usuário em português (preparar i18n depois).
 - Sem `unwrap()` ou `expect()` em código de produção, exceto em testes e na inicialização.
 - Funções do SRS e do parser de perguntas **sempre** com testes unitários.
@@ -254,11 +252,11 @@ Regras do ambiente:
 
 Ferramentas a instalar: `rustup` (stable, com `clippy` e `rustfmt`), `sqlx-cli`, `cargo-audit`, `cargo-deny`, `cargo-watch` (opcional), `git`, `gh`, Docker, `terraform`, `google-cloud-cli` (AUR). Passo a passo de instalação em `infra/GUIA.md` (seção 0).
 
-Build: o CI compila nativo em x86_64 (`ubuntu-latest`) e publica só `linux/amd64` (ver `docs/adr/0004-hospedagem-google-cloud.md`).
+Build: o CI compila nativo em x86_64 (`ubuntu-latest`) e publica só `linux/amd64` (ver ADR-04 em `docs/DECISOES.md`).
 
 Cuidados de portabilidade:
 - Preferir crates em Rust puro. Usar `rustls`, nunca OpenSSL. Conferir com `cargo tree -i openssl-sys` que nada o puxa.
-- Não escrever código que dependa da arquitetura (`cfg(target_arch)`) nem usar `unsafe` sem ADR.
+- Não escrever código que dependa da arquitetura (`cfg(target_arch)`) nem usar `unsafe` sem registrar em `docs/DECISOES.md`.
 - Rodar os testes em x86 localmente e no CI.
 
 ## 14. Comandos
@@ -279,16 +277,6 @@ vm on:      gcloud compute instances start <vm> --zone us-east1-b
 
 (ajustar após o setup)
 
-## 15. Decisões em aberto
+## 15. Decisões
 
-Já decidido: nome do produto **synapSRS** (repositório `JoaoPedroCS/synapSRS`, domínio `synapsrs.me`); chave SSH ECDSA P-384 (`id_ecdsa_gcp`, uma chave por aparelho); hospedagem no Google Cloud (`e2-micro`, `us-east1`); imagem só `linux/amd64`; usar crates maduros (Argon2 + `tower-sessions`, sem framework de auth), não escrever tudo à mão.
-
-- Resposta de referência obrigatória ou opcional? (rascunho: opcional)
-- Lembrete uma vez por dia ou também um resumo semanal?
-- Deploy: **pull** na VM (timer ou Watchtower) está recomendado, porque o firewall só libera SSH para o IP do dono e o GitHub Actions não tem IP fixo. Confirmar.
-- Região do Neon: perto da VM (provavelmente AWS `us-east-1`). Confirmar no plano Free.
-- Fuso e horário do lembrete: escolhidos no cadastro ou detectados pelo navegador?
-- Askama ou Maud para templates?
-- O título do `README.md` ainda diz `# SRS`: passa a `synapSRS`?
-- Acesso SSH fora de casa: manter o firewall por IP ou adotar o IAP (troca a regra "SSH só do IP do dono")?
-- O usuário `deploy` entra no grupo `docker` (equivale a root) ou o deploy usa outro mecanismo?
+Em `docs/DECISOES.md`: as que estão em vigor, as em aberto (com o item do plano em que precisam ser resolvidas) e o histórico. Em dúvida de produto, perguntar em vez de assumir.

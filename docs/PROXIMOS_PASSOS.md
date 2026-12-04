@@ -12,67 +12,67 @@ Convenções:
 
 ## 1. Checklist por item (atualizado em 04/12/2026)
 
-Cada item termina em produção. Os grupos estão na ordem em que dependem um do outro: faça de cima para baixo. Entre parênteses, as principais áreas de tecnologia de cada grupo. Os detalhes de cada passo estão nas seções 3 a 12.
+Cada item termina em produção. Os grupos estão na ordem em que dependem um do outro: faça de cima para baixo. Entre parênteses, as principais áreas profissionais que trabalham com aquilo (descritas em `CARGOS.md`). Os detalhes de cada passo estão nas seções 3 a 12.
 
 ---
 
 ### Item 0 — Esqueleto no ar
 
-**0.A Conta e custos do Google Cloud** (Cloud, custos)
+**0.A Conta e custos do Google Cloud** (Cloud, FinOps)
 - [x] Conta do Google Cloud, projeto `SRS-v0`, orçamento de R$ 30 por mês e crédito do AI Pro.
 - [x] API do Compute Engine ligada e `gcloud auth application-default login` feito.
 - [ ] Conferir o faturamento em Billing → Reports (só o IPv4 cobrado, abatido pelo crédito).
 
-**0.B Rede e VM com Terraform** (infraestrutura como código, redes, Linux)
+**0.B Rede e VM com Terraform** (DevOps, Cloud)
 - [x] `terraform.tfvars`, `init`, `validate`, `plan` e `apply` da rede (feito em 04/12/2026).
 - [x] `vm.tf`, `outputs.tf` e `cloud-init.yaml` escritos e aplicados; VM `vm-srs` no ar (feito em 04/12/2026).
 - [x] SSH na VM e `cloud-init` conferido: swap, `ufw`, Docker e Caddy (feito em 04/12/2026).
 - [x] Backup do `terraform.tfstate` em `~/Projects/synapSRS-infra/` (feito em 04/12/2026).
 
-**0.C Domínio e HTTPS** (DNS, redes, segurança)
+**0.C Domínio e HTTPS** (DevOps, Redes)
 - [x] Domínio `synapsrs.me` registrado, `A` na raiz e `CNAME` de `www` (feito em 04/12/2026).
 - [x] HTTPS no ar com `respond` temporário; HTTP redireciona com `308` (feito em 04/12/2026).
-- [ ] Conferir o `www` e o cadeado no navegador.
+- [x] Conferir o `www` e o cadeado no navegador (feito em 04/12/2026).
 
-**0.D Repositório** (Git, GitHub)
+**0.D Repositório** (DevOps)
 - [x] Branch `main` e `README.md`.
 - [x] `.gitignore`, `.gitattributes` e `.env.example` na raiz (feito em 04/12/2026).
 - [ ] Repositório público (antes, conferir o histórico do Git: o *subscription ID* da Azure está nele).
 
-**0.E Workspace Cargo e o "olá"** (Rust, backend web, testes)
+**0.E Workspace Cargo e o "olá"** (Backend)
 - [ ] `Cargo.toml` de workspace com `srs-core`, `modules` e `app`.
 - [ ] `app` com Axum: `/` e `/health`, lendo `PORT`.
 - [ ] Desligamento gracioso no `SIGTERM`.
 - [ ] Teste de `/health`.
 - [ ] `fmt`, `clippy` e `test` passando.
 
-**0.F Dockerfile** (contêineres)
+**0.F Dockerfile** (DevOps)
 - [ ] Multi-stage, com imagem final enxuta.
 - [ ] Cache de dependências.
 - [ ] Usuário não-root.
 - [ ] `cargo tree -i openssl-sys` vazio.
 
-**0.G CI no GitHub Actions** (CI/CD, segurança de dependências)
+**0.G CI no GitHub Actions** (DevOps, DevSecOps)
 - [ ] `ci.yml` com `fmt`, `clippy`, `test` e `cargo audit`.
 - [ ] Cache com `Swatinem/rust-cache`.
 - [ ] Imagem `linux/amd64` publicada no ghcr.io.
 
-**0.H Deploy na VM** (CD, contêineres, Linux/systemd)
+**0.H Deploy na VM** (DevOps, SRE)
 - [ ] Decidir o modelo (pull na VM, recomendado) e como os arquivos de `deploy/` chegam à VM.
 - [ ] `deploy/docker-compose.yml`, com o contêiner publicando a porta só em `127.0.0.1`.
 - [ ] `deploy.sh` com tag anterior e checagem de `/health`.
 - [ ] Timer do systemd chamando o `deploy.sh`.
 
-**0.I Caddy na frente do app** (redes, segurança web)
+**0.I Caddy na frente do app** (DevOps, Segurança)
 - [ ] `deploy/Caddyfile` versionado, com `reverse_proxy 127.0.0.1:3000` e os cabeçalhos HSTS e `X-Content-Type-Options`.
 
-**0.J Conferir o ciclo completo** (operação)
+**0.J Conferir o ciclo completo** (SRE)
 - [ ] Testar o rollback de propósito.
 - [ ] Mudar uma palavra no site e vê-la no ar sem entrar na VM.
 
 ---
 
-### Item 1 — Banco conectado (banco de dados, backend)
+### Item 1 — Banco conectado (Backend, DBA)
 
 - [ ] Confirmar as regiões do Neon Free e criar o projeto na mais próxima da VM.
 - [ ] SQLx com `DATABASE_URL` por variável de ambiente.
@@ -80,11 +80,11 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 - [ ] Primeira migração, rodando no deploy.
 - [ ] Rota `/health/db` testa o banco; `/health` continua sem tocar nele (para o Neon poder dormir).
 - [ ] `deploy.sh` checando também o `/health/db`.
-- [ ] ADR da região.
+- [ ] ADR da região em `DECISOES.md`.
 
 ---
 
-### Item 2 — Contas de usuário (segurança, backend, banco de dados)
+### Item 2 — Contas de usuário (Backend, Segurança)
 
 - [ ] Decidir: fuso escolhido no cadastro ou detectado pelo navegador (o item 4 já precisa dele).
 - [ ] Tabela `users`.
@@ -96,7 +96,7 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 
 ---
 
-### Item 3 — Itens e perguntas (backend, banco de dados, frontend)
+### Item 3 — Itens e perguntas (Backend, Frontend)
 
 - [ ] Decidir se a resposta de referência é obrigatória ou opcional.
 - [ ] Tabelas `items` e `cards` (`payload` JSONB).
@@ -106,7 +106,7 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 
 ---
 
-### Item 4 — Revisão e repetição espaçada (algoritmos, backend, datas e fusos)
+### Item 4 — Revisão e repetição espaçada (Backend)
 
 - [ ] Crate `fsrs` encapsulado em `srs-core`.
 - [ ] `review_logs` só com inserções.
@@ -118,14 +118,14 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 
 ### Item 5 — Lembretes por e-mail
 
-**5.A Domínio de e-mail** (DNS, e-mail) — começar cedo, o DNS demora a propagar
+**5.A Domínio de e-mail** (DevOps, Redes) — começar cedo, o DNS demora a propagar
 - [ ] Verificar o domínio no provedor de e-mail e criar SPF, DKIM e DMARC.
 
-**5.B Confirmação de e-mail** (segurança, backend)
+**5.B Confirmação de e-mail** (Backend, Segurança)
 - [ ] Link com token (aleatório, uso único, validade curta, só o hash no banco).
 - [ ] Lembretes só para e-mail confirmado.
 
-**5.C Job de lembretes** (jobs agendados, Linux/systemd)
+**5.C Job de lembretes** (Backend, DevOps)
 - [ ] Decidir: lembrete só diário ou também resumo semanal.
 - [ ] Subcomando `app send-reminders`.
 - [ ] Respeitar o fuso e o horário, com link para desligar os lembretes.
@@ -135,7 +135,7 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 
 ---
 
-### Item 6 — Recuperação de senha (segurança, e-mail) — faz parte do MVP
+### Item 6 — Recuperação de senha (Backend, Segurança) — faz parte do MVP
 
 - [ ] Token aleatório, de uso único, com validade curta e só o hash no banco.
 - [ ] Mesma mensagem exista ou não o e-mail, com limite de tentativas.
@@ -148,45 +148,34 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 
 ### Item 7 — Logs, alertas, backup e rollback
 
-**7.A Logs e alertas** (observabilidade)
+**7.A Logs e alertas** (SRE)
 - [ ] `tracing`, sem registrar senha, token ou cookie.
 - [ ] Monitor de disponibilidade chamando o `/health`.
 
-**7.B Backup e recuperação** (banco de dados, operação)
+**7.B Backup e recuperação** (SRE, DBA)
 - [ ] Backup diário com `pg_dump` para fora da VM.
 - [ ] Testar a restauração e o rollback.
 
-**7.C Desempenho e reforços** (performance, segurança, LGPD)
+**7.C Desempenho e reforços** (SRE, Segurança)
 - [ ] Teste de carga com k6 e ADR "performance sem truques".
 - [ ] CSP, `cargo deny` e rota de exclusão de conta.
 
 ---
 
-### Item 8 — Sistema de módulos (arquitetura de software, Rust)
+### Item 8 — Sistema de módulos (Arquitetura de software)
 
 - [ ] Trait `CardType` e `Registry`, com o `generic` movido para dentro deles.
 - [ ] ADR do desenho.
 
 ---
 
-### Item 9 — Vitrine de portfólio (documentação)
+### Item 9 — Vitrine de portfólio
 
 - [ ] README com link, vídeo, diagrama e "por que construí".
 - [ ] Números: cobertura, tempo de resposta e custo mensal.
 - [ ] ADRs e seção sobre o uso de AI.
 
 ---
-
-### Decisões e contexto de 04/12/2026
-
-- **Nome:** o produto e o repositório passam a se chamar **synapSRS** (GitHub `JoaoPedroCS/synapSRS`, ainda privado; pasta `~/Projects/synapSRS`). O título do `README.md` ainda diz `# SRS`: decidir se muda.
-- **Chave SSH:** `~/.ssh/id_ecdsa_gcp` (ECDSA P-384, com passphrase), por escolha do dono (alinhada aos padrões CNSA). Ed25519 também seria seguro; nenhuma fonte oficial consultada recomenda abandoná-lo. A chave Ed25519 antiga nunca foi para a VM e foi apagada. A chave do **GitHub** (seção 0.4 do guia) é outra e continua Ed25519.
-- **Mais de um aparelho (laptop):** uma chave por aparelho, nunca copiar a privada. Gerar a do laptop lá, trazer só a `.pub`, e acrescentar uma linha ao `ssh-keys` do `vm.tf` (`join("\n", [...])`); mudar o `ssh-keys` não recria a VM. Ver `infra/GUIA.md`, seção 7.5.
-- **Acesso fora de casa:** hoje o firewall libera o SSH só para o IP do dono (editar `allowed_ssh_cidr` e `terraform apply` quando mudar). Alternativa avaliada: **IAP** (`gcloud compute ssh --tunnel-through-iap`), que troca a checagem de IP pela da conta Google, mas contraria a regra "SSH só do IP do dono" do `AGENTS.md`. Decisão adiada. Em qualquer caso, a conta Google precisa de verificação em duas etapas (de preferência chave de segurança ou passkey).
-- **Docker na VM:** instalado o `docker.io` do Ubuntu. O Docker ignora o `ufw` ao publicar portas: publicar **só em `127.0.0.1`** e deixar o Caddy na frente. O usuário `deploy` **não** está no grupo `docker` (equivale a root); decidir no 0.H.
-- **`cloud-init.yaml`:** roda só no primeiro boot. Mudar o `user-data` depois faz o Terraform propor **recriar a VM** (`forces replacement`). Log do boot: `/var/log/cloud-init-output.log`.
-- **Estado do Terraform:** `infra/terraform.tfstate` mora só no PC (ignorado pelo Git). Fazer backup fora do repositório; sem ele o Terraform esquece a VM. Rodar o Terraform em outro aparelho exige o estado e `gcloud auth application-default login` lá.
-- **Custo da rede:** VPC, sub-rede e firewall não são cobradas (conhecimento de preços, não visto no `plan`). O que cobra é o IPv4 estático (~US$ 3,65 por mês); conferir em Billing → Reports.
 
 ## 2. Visão geral
 
@@ -297,7 +286,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 - Rota nova `/health/db`, que testa o banco. O `/health` continua **sem** tocar no banco. Motivo: o Neon Free dorme após 5 min sem uso, e é assim que ele cabe na cota (100 CU-horas/mês; acordado o mês todo, gastaria ~182). O monitor de disponibilidade chama o `/health` a cada poucos minutos; se essa rota consultasse o banco, ele nunca dormiria e a cota acabaria no meio do mês. O `/health/db` é chamado só pelo `deploy.sh`.
 - Pela mesma razão, a limpeza de sessões expiradas do `tower-sessions` (item 2) roda a cada poucas horas, não a cada minuto.
 - Opções: SQLx *(padrão)*, Diesel, SeaORM.
-- ADR da região: medir a latência VM↔banco e usuário↔VM e registrar a região do Neon escolhida e o porquê.
+- ADR da região (em `DECISOES.md`): medir a latência VM↔banco e usuário↔VM e registrar a região do Neon escolhida e o porquê.
 
 **PRONTO QUANDO:** `/health/db` em produção confirma que o banco está acessível, e o painel do Neon mostra o banco dormindo quando ninguém usa o site.
 
@@ -377,7 +366,7 @@ Vem logo depois do item 5 para aproveitar o que ele já montou: o envio de e-mai
 - Monitor de disponibilidade: UptimeRobot ou Better Stack, chamando só o `/health` (nunca o `/health/db`, para não manter o Neon acordado).
 - Backup: `pg_dump` diário para fora da VM (Cloudflare R2, Backblaze B2, Google Cloud Storage).
 - **Testar** a restauração e o rollback.
-- Teste de carga com k6 e metas de p95/p99 (ver seção 5 do `AGENTS.md`). ADR "performance sem truques": metas, resultado medido e o que ficou de fora de propósito.
+- Teste de carga com k6 e metas de p95/p99 (ver seção 5 do `AGENTS.md`). ADR "performance sem truques" (em `DECISOES.md`): metas, resultado medido e o que ficou de fora de propósito.
 - Reforços: CSP, HSTS, `cargo audit` e `cargo deny`, e a rota de exclusão de conta (LGPD).
 
 **PRONTO QUANDO:** você derruba o site de propósito e recebe o alerta, restaura um backup num banco de teste e faz rollback em minutos.
@@ -386,7 +375,7 @@ Vem logo depois do item 5 para aproveitar o que ele já montou: o envio de e-mai
 
 - Trait `CardType` e `Registry`, com o comportamento atual movido para o módulo `generic`.
 - O `srs-core` não depende de nenhum módulo (o Cargo garante isso).
-- Escrever um ADR do desenho.
+- Escrever o ADR do desenho em `DECISOES.md`.
 - Para o futuro (não agora): chinês (hanzi, pinyin, tons) e Python (o código do usuário **nunca** roda no servidor; usar Pyodide ou wasmtime).
 
 **PRONTO QUANDO:** tudo funciona como antes, e um módulo novo só exige uma pasta e um registro.
@@ -410,25 +399,13 @@ Vem logo depois do item 5 para aproveitar o que ele já montou: o envio de e-mai
 
 ## 14. Cuidados gerais
 
-- **Custos:** a meta é não gastar do próprio bolso além do domínio depois do primeiro ano. Não há pagamento de ativação: o pré-pagamento de US$ 5 é só da Gemini API. O IPv4 sai do crédito do AI Pro; sem a assinatura, você paga por ele. A conta está no teste grátis até 28/02/2027: faça o Upgrade antes disso, senão os recursos são parados. Acompanhe o faturamento e mantenha o alerta, que avisa mas não limita o gasto.
+- **Custos:** a meta é não gastar do próprio bolso além do domínio depois do primeiro ano. O IPv4 sai do crédito do AI Pro; sem a assinatura, você paga por ele. Acompanhe o faturamento e mantenha o alerta, que avisa mas não limita o gasto.
 - **Segredos:** nunca no repositório; só em variáveis de ambiente e nos *secrets* do GitHub. Se um segredo vazar no Git, apagar o arquivo não basta: troque o segredo.
 - **Dados de terceiros:** guarde o mínimo (só o e-mail). Tenha exclusão de conta. Em testes, use dados falsos.
 
 ## 15. Decisões
 
-| Decisão | Status |
-|---|---|
-| Hospedagem | ✅ Google Cloud (`us-east1`, `e2-micro`, x86_64, 1 GB) |
-| Frameworks ou tudo à mão | ✅ Frameworks maduros (Axum, SQLx, Askama, `tower-sessions`, `fsrs`) |
-| Imagem | ✅ `linux/amd64` |
-| Modelo de deploy | ⏳ pull na VM (recomendado; confirmar) — item 0.H |
-| Região do Neon | ⏳ a mais próxima da VM (provavelmente AWS `us-east-1`) — item 1 |
-| Askama ou Maud | ⏳ rascunho: Askama — item 0.E/2 |
-| Resposta de referência | ⏳ rascunho: opcional — item 3 |
-| Fuso do lembrete | ⏳ cadastro ou navegador — item 5 |
-| Resumo semanal | ⏳ item 5 |
-
-Ao decidir, registre também no `AGENTS.md`.
+Todas em [`DECISOES.md`](DECISOES.md): em vigor, em aberto (com o item em que precisam ser resolvidas) e histórico. Ao decidir algo, registre lá.
 
 ## 16. Glossário
 
