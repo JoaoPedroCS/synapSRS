@@ -59,15 +59,15 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 
 **0.H Deploy na VM** (DevOps, SRE)
 - [x] Decidir o modelo (pull na VM, recomendado) e como os arquivos de `deploy/` chegam à VM (feito em 21/12/2026).
-- [ ] `deploy/docker-compose.yml`, com o contêiner publicando a porta só em `127.0.0.1`.
-- [ ] `deploy.sh` com tag anterior e checagem de `/health`.
-- [ ] Timer do systemd chamando o `deploy.sh`.
+- [x] `deploy/docker-compose.yml`, com o contêiner publicando a porta só em `127.0.0.1` (feito em 21/12/2026).
+- [x] `deploy.sh` com tag anterior e checagem de `/health` (feito em 21/12/2026).
+- [x] Timer do systemd chamando o `deploy.sh` (feito em 21/12/2026).
 
 **0.I Caddy na frente do app** (DevOps, Segurança)
-- [ ] `deploy/Caddyfile` versionado, com `reverse_proxy 127.0.0.1:3000` e os cabeçalhos HSTS e `X-Content-Type-Options`.
+- [x] `deploy/Caddyfile` versionado, com `reverse_proxy 127.0.0.1:3000` e os cabeçalhos HSTS e `X-Content-Type-Options` (feito em 21/12/2026).
 
 **0.J Conferir o ciclo completo** (SRE)
-- [ ] Testar o rollback de propósito.
+- [x] Testar o rollback de propósito (feito em 21/12/2026).
 - [ ] Mudar uma palavra no site e vê-la no ar sem entrar na VM.
 
 ---

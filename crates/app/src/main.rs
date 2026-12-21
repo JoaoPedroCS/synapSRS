@@ -14,7 +14,7 @@ fn app() -> Router {
 }
 
 async fn root() -> &'static str {
-    "Olá! synapSRS está no ar."
+    "Olá! synapSRS está online."
 }
 
 async fn health() -> &'static str {

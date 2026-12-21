@@ -37,7 +37,7 @@ Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) estão
 **0.C Domínio e HTTPS**
 - [x] Domínio `synapsrs.me`: `A` na raiz para a VM e `CNAME` de `www`; o DNS resolve só o IP da VM (feito em 04/12/2026).
 - [x] `Caddyfile` com `synapsrs.me, www.synapsrs.me`: HTTPS no ar, HTTP redireciona com `308` (feito em 04/12/2026).
-- [ ] Versionar o `Caddyfile` em `deploy/` e trocar `respond` por `reverse_proxy` (0.I).
+- [x] Versionar o `Caddyfile` em `deploy/` e trocar `respond` por `reverse_proxy` (0.I) (feito em 21/12/2026).
 
 ## 1. Visão geral
 
