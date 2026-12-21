@@ -40,17 +40,17 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 - [x] Repositório público (feito em 04/12/2026).
 
 **0.E Workspace Cargo e o "olá"** (Backend)
-- [ ] `Cargo.toml` de workspace com `srs-core`, `modules` e `app`.
-- [ ] `app` com Axum: `/` e `/health`, lendo `PORT`.
-- [ ] Desligamento gracioso no `SIGTERM`.
-- [ ] Teste de `/health`.
-- [ ] `fmt`, `clippy` e `test` passando.
+- [x] `Cargo.toml` de workspace com `srs-core`, `modules` e `app` (feito em 21/12/2026).
+- [x] `app` com Axum: `/` e `/health`, lendo `PORT` (feito em 21/12/2026).
+- [x] Desligamento gracioso no `SIGTERM` (feito em 21/12/2026).
+- [x] Teste de `/health` (feito em 21/12/2026).
+- [x] `fmt`, `clippy` e `test` passando (feito em 21/12/2026).
 
 **0.F Dockerfile** (DevOps)
-- [ ] Multi-stage, com imagem final enxuta.
-- [ ] Cache de dependências.
-- [ ] Usuário não-root.
-- [ ] `cargo tree -i openssl-sys` vazio.
+- [x] Multi-stage, com imagem final enxuta (feito em 21/12/2026).
+- [x] Cache de dependências (feito em 21/12/2026).
+- [x] Usuário não-root (feito em 21/12/2026).
+- [x] `cargo tree -i openssl-sys` vazio (feito em 21/12/2026).
 
 **0.G CI no GitHub Actions** (DevOps, DevSecOps)
 - [ ] `ci.yml` com `fmt`, `clippy`, `test` e `cargo audit`.
