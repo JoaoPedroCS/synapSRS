@@ -30,7 +30,7 @@ Você está aqui: **a rede e a VM `vm-srs` (`e2-micro`, com IP estático) estão
 - [x] `vm.tf`, `outputs.tf` e `cloud-init.yaml`, e `apply` da VM `vm-srs` (feito em 04/12/2026).
 - [x] SSH e `cloud-init` conferidos: `done`, `x86_64`, swap de 2 GB, `ufw` 22/80/443, Docker 29.1.3 e Caddy v2.11.9 (feito em 04/12/2026).
 - [x] Backup do `terraform.tfstate` em `~/Projects/synapSRS-infra/` (refazer após cada `apply`) (feito em 04/12/2026).
-- [ ] Conferir em Billing → Reports que só o IPv4 é cobrado.
+- [x] Conferir em Billing → Reports: total líquido R$ 0,00 (IPv4 em uso também em R$ 0,00 no período; Network Intelligence Center R$ 5,11 zerado por Other savings) (feito em 21/12/2026).
 
 ---
 

@@ -21,7 +21,7 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 **0.A Conta e custos do Google Cloud** (Cloud, FinOps)
 - [x] Conta do Google Cloud, projeto `SRS-v0`, orçamento de R$ 30 por mês e crédito do AI Pro.
 - [x] API do Compute Engine ligada e `gcloud auth application-default login` feito.
-- [ ] Conferir o faturamento em Billing → Reports (só o IPv4 cobrado, abatido pelo crédito).
+- [x] Conferir o faturamento em Billing → Reports (total líquido R$ 0,00; IPv4 em uso também em R$ 0,00 no período, e Network Intelligence Center zerado por Other savings) (feito em 21/12/2026).
 
 **0.B Rede e VM com Terraform** (DevOps, Cloud)
 - [x] `terraform.tfvars`, `init`, `validate`, `plan` e `apply` da rede (feito em 04/12/2026).
@@ -181,7 +181,7 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 
 | # | Entrega | Dias | Status |
 |---|---|---|---|
-| 0 | Esqueleto no ar: infra, HTTPS, domínio, CI e deploy | 3-4 | **no ar** (falta conferir Billing em 0.A) |
+| 0 | Esqueleto no ar: infra, HTTPS, domínio, CI e deploy | 3-4 | **concluído** |
 | 1 | Banco conectado | 1-2 | |
 | 2 | Contas de usuário | 3-4 | |
 | 3 | Itens e perguntas (com colagem em massa) | 4 | |
