@@ -1,0 +1,12 @@
+/target/
+.git/
+.env
+.env.*
+infra/
+docs/
+README.md
+AGENTS.md
+.idea/
+.vscode/
+*.swp
+.DS_Store
