@@ -68,7 +68,7 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 
 **0.J Conferir o ciclo completo** (SRE)
 - [x] Testar o rollback de propósito (feito em 21/12/2026).
-- [ ] Mudar uma palavra no site e vê-la no ar sem entrar na VM.
+- [x] Mudar uma palavra no site e vê-la no ar sem entrar na VM (feito em 21/12/2026).
 
 ---
 
@@ -181,7 +181,7 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 
 | # | Entrega | Dias | Status |
 |---|---|---|---|
-| 0 | Esqueleto no ar: infra, HTTPS, domínio, CI e deploy | 3-4 | **em andamento** |
+| 0 | Esqueleto no ar: infra, HTTPS, domínio, CI e deploy | 3-4 | **no ar** (falta conferir Billing em 0.A) |
 | 1 | Banco conectado | 1-2 | |
 | 2 | Contas de usuário | 3-4 | |
 | 3 | Itens e perguntas (com colagem em massa) | 4 | |
