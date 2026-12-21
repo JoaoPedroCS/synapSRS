@@ -1,0 +1,14 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/srs-core",
+    "crates/modules",
+    "crates/app",
+]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+
+[profile.release]
+strip = "symbols"

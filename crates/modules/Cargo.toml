@@ -1,0 +1,6 @@
+[package]
+name = "modules"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
