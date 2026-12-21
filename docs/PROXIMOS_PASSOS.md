@@ -53,12 +53,12 @@ Cada item termina em produção. Os grupos estão na ordem em que dependem um do
 - [x] `cargo tree -i openssl-sys` vazio (feito em 21/12/2026).
 
 **0.G CI no GitHub Actions** (DevOps, DevSecOps)
-- [ ] `ci.yml` com `fmt`, `clippy`, `test` e `cargo audit`.
-- [ ] Cache com `Swatinem/rust-cache`.
-- [ ] Imagem `linux/amd64` publicada no ghcr.io.
+- [x] `ci.yml` com `fmt`, `clippy`, `test` e `cargo audit` (feito em 21/12/2026).
+- [x] Cache com `Swatinem/rust-cache` (feito em 21/12/2026).
+- [x] Imagem `linux/amd64` publicada no ghcr.io (feito em 21/12/2026).
 
 **0.H Deploy na VM** (DevOps, SRE)
-- [ ] Decidir o modelo (pull na VM, recomendado) e como os arquivos de `deploy/` chegam à VM.
+- [x] Decidir o modelo (pull na VM, recomendado) e como os arquivos de `deploy/` chegam à VM (feito em 21/12/2026).
 - [ ] `deploy/docker-compose.yml`, com o contêiner publicando a porta só em `127.0.0.1`.
 - [ ] `deploy.sh` com tag anterior e checagem de `/health`.
 - [ ] Timer do systemd chamando o `deploy.sh`.

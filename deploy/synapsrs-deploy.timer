@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for new synapSRS image every minute
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+RandomizedDelaySec=10s
+Unit=synapsrs-deploy.service
+
+[Install]
+WantedBy=timers.target

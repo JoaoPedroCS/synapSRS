@@ -1,0 +1,8 @@
+[Unit]
+Description=Pull and deploy synapSRS container image
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/synapsrs/repo/deploy/deploy.sh

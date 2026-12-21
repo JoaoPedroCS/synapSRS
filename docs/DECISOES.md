@@ -71,15 +71,20 @@ Como usar:
 
 **Por quê.** A recuperação reaproveita o envio de e-mail e o token da confirmação (item 5), então custa pouco. Sem ela, quem esquecer a senha perde a conta.
 
+### ADR-02 — Deploy por pull com timer do systemd (21/12/2026)
+
+**Decisão.** O CI publica a imagem no `ghcr.io` e um serviço `systemd` rodando como `root`, disparado por timer a cada 60 s, executa `deploy/deploy.sh` na VM. Os arquivos de `deploy/` vêm de um clone do repositório em `/opt/synapsrs/repo`, atualizado manualmente com `git pull --ff-only`. O usuário `deploy` (SSH) não entra no grupo `docker`.
+
+**Por quê.** O firewall libera SSH só para o IP do dono e o GitHub Actions não tem IP fixo; com pull, o GitHub não precisa acessar a VM. Rodar o `deploy.sh` via `systemd` mantém o usuário SSH sem privilégio de root (o grupo `docker` equivale a root). Não fazer `git pull` automático no timer evita executar scripts de host vindos do Git como `root` sem revisão.
+
+**Consequências.** Atraso de até ~1 min após o CI terminar. O `deploy.sh` mantém a imagem anterior (`synapsrs-rollback:previous`), checa `/health`, faz rollback automático e grava o ID quebrado em `/var/lib/synapsrs/failed_id` para não entrar em loop.
+
 ---
 
 ## Em aberto
 
 | Decisão | Rascunho | Resolver no item |
 |---|---|---|
-| Modelo de deploy (ver ADR-02 abaixo) | pull na VM, com timer do systemd e `deploy.sh` | 0.H |
-| Como os arquivos de `deploy/` chegam à VM | — | 0.H |
-| Usuário `deploy` no grupo `docker` (equivale a root) ou o deploy roda como serviço do systemd | serviço do systemd | 0.H |
 | Askama ou Maud para templates | Askama | 0.E |
 | Região do Neon | a mais próxima da VM (provavelmente AWS `us-east-1`); medir a latência | 1 |
 | Fuso: escolhido no cadastro ou detectado pelo navegador | — | 2 |
@@ -87,10 +92,6 @@ Como usar:
 | Lembrete só diário ou também resumo semanal | — | 5 |
 | Acesso SSH fora de casa: firewall por IP ou IAP | — | quando precisar |
 | Título do `README.md` (`# SRS` → `synapSRS`) | — | 9 |
-
-### ADR-02 — Deploy por pull (21/11/2026) — proposto
-
-O CI publica a imagem no ghcr.io e a própria VM busca a versão nova, reinicia o contêiner e guarda a tag anterior para rollback. **Por quê:** o firewall libera SSH só para o IP do dono, e o GitHub Actions não tem IP fixo; com pull, o GitHub não precisa de nenhum acesso à VM. **Consequências:** atraso de até um intervalo do timer; a checagem de saúde e o rollback automático ficam no `deploy.sh`. Ao confirmar, mover para **Em vigor**.
 
 Decisões que ainda vão virar ADR quando chegar a hora: o desenho do sistema de módulos (item 8) e o resultado do teste de carga, "performance sem truques" (item 7).
 
