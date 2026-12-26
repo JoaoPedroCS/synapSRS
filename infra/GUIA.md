@@ -235,14 +235,13 @@ Fontes: [free tier](https://docs.cloud.google.com/free/docs/free-cloud-features)
 | Arquivo | Conteúdo |
 |---|---|
 | `main.tf` | Versão do provider `google` e projeto, região e zona |
-| `variables.tf` | Entradas. `allowed_ssh_cidr` não tem default e só aceita `/32` |
+| `variables.tf` | Projeto, região e zona |
 | `network.tf` | VPC, sub-rede e firewall |
 
 Crie o `terraform.tfvars` (ignorado pelo Git):
 
 ```hcl
 project_id       = "<PROJECT_ID>"
-allowed_ssh_cidr = "203.0.113.10/32" # o seu IP público
 ```
 
 ```bash
@@ -261,10 +260,9 @@ terraform apply   # só depois de ler o plan
 
 - **VPC** (`google_compute_network`): a rede privada. `auto_create_subnetworks = false` evita criar uma sub-rede em cada região.
 - **Sub-rede** `10.0.1.0/24`: a faixa de endereços privados em `us-east1`. Em `/24`, os 24 primeiros bits são fixos.
-- **Firewall:** numa VPC criada por você, toda entrada é bloqueada, exceto o que uma regra `allow` liberar. `allow-ssh` libera a porta 22 só para o seu IP; `allow-web` libera 80 e 443 para todos.
+- **Firewall:** numa VPC criada por você, toda entrada é bloqueada, exceto o que uma regra `allow` liberar. `allow-ssh` libera a porta 22 apenas para o IAP; `allow-web` libera 80 e 443 para todos.
 - **`target_tags = ["web"]`:** as regras só valem para VMs com a tag `web`. A VM precisa dela.
 - Um projeto novo pode vir com uma rede `default`, com SSH aberto ao mundo. A VM não a usa; confira em VPC networks e apague-a se não for usada.
-- Se o seu IP mudar, atualize o `terraform.tfvars` e aplique de novo.
 
 ---
 
@@ -345,7 +343,7 @@ output "public_ip" {
 ### 7.3 Conectar e conferir
 
 ```bash
-ssh -i ~/.ssh/id_ecdsa_gcp deploy@$(terraform output -raw public_ip)
+ssh -i ~/.ssh/id_ecdsa_gcp -o "ProxyCommand=gcloud compute start-iap-tunnel vm-srs 22 --listen-on-stdin --zone=us-east1-b" deploy@vm-srs
 uname -m              # x86_64
 swapon --show
 sudo ufw status
@@ -353,9 +351,8 @@ sudo ufw status
 
 ### 7.4 Acessar de outro aparelho ou outra rede
 
-- **IP novo:** o firewall `allow-ssh` só aceita o IP de `allowed_ssh_cidr`. Em outra rede, rode `curl -4 ifconfig.me`, atualize o `terraform.tfvars` e faça `terraform apply` (altera só a regra, não recria a VM). Alternativas: `gcloud compute firewall-rules update` ou o console (deixam o estado do Terraform desatualizado). IPs de redes públicas são compartilhados: volte ao IP de casa depois.
+- Em qualquer rede, use o túnel IAP (ADR-07). No laptop, rode `gcloud auth login` e depois `ssh -i ~/.ssh/id_ecdsa -o "ProxyCommand=gcloud compute start-iap-tunnel vm-srs 22 --listen-on-stdin --zone=us-east1-b" deploy@vm-srs` com o projeto ativo no gcloud.
 - **Chave por aparelho:** gere a chave no laptop (`ssh-keygen -t ecdsa -b 384 -f ~/.ssh/id_ecdsa_gcp -C "srs-laptop"`), traga só a `.pub` para o PC e coloque uma linha por chave no `ssh-keys` do `vm.tf` (`join("\n", [...])`). Mudar o `ssh-keys` não recria a VM. Se um aparelho for perdido, remova a `.pub` dele e rode `terraform apply`.
-- **IAP (avaliado, não adotado):** `gcloud compute ssh --tunnel-through-iap` troca a checagem de IP pela da conta Google, mas a chave SSH continua obrigatória e a regra contraria o `AGENTS.md`. Decidir se valer a pena viajando com frequência.
 - A conta Google é a raiz de tudo (console, firewall, faturamento): ative a verificação em duas etapas, de preferência com chave de segurança ou passkey.
 
 ### 7.5 Operação
@@ -382,7 +379,7 @@ Com a VM parada, o disco e o IP reservado continuam existindo, e o IP sem uso pa
 | `API has not been used` / `SERVICE_DISABLED` | Ligar a API (seção 2) |
 | Erro de credenciais no Terraform | `gcloud auth application-default login` |
 | `No value for required variable` | Criar o `terraform.tfvars` |
-| SSH com timeout | Seu IP mudou, ou a VM está sem a tag `web` |
+| SSH com timeout | Confira o túnel IAP e a tag `web` |
 | `Permission denied (publickey)` | Chave com `-i` e usuário `deploy` |
 | Zona sem capacidade | Trocar `zone` por outra de `us-east1` |
 | 80/443 sem resposta | Firewall, `ufw` e se o Caddy está rodando |

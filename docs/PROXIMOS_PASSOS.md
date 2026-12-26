@@ -201,7 +201,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 ### 0.A e 0.B Conta do Google Cloud, rede e VM
 
-1. Criar o `infra/terraform.tfvars` com `project_id` e `allowed_ssh_cidr` (o seu IP com `/32`).
+1. Criar o `infra/terraform.tfvars` com `project_id`.
 2. Aplicar a rede: `terraform plan`, ler, e só então `apply` (VPC, sub-rede e duas regras de firewall).
 3. **`infra/vm.tf`**: `google_compute_address` (IP estático, criado **junto** com a VM) e `google_compute_instance` `e2-micro`, com:
    - imagem Ubuntu 24.04 LTS **amd64**;
@@ -266,7 +266,7 @@ O site mais simples possível (página "olá" e `/health`), mas com **toda** a i
 
 ### 0.H e 0.J Deploy automático e rollback
 
-1. **Decidir o modelo.** O firewall só libera SSH para o seu IP, então o GitHub Actions não consegue entrar na VM.
+1. **Decidir o modelo.** O firewall só libera SSH pelo IAP (ADR-07).
    - **Pull na VM** *(recomendado)*: um systemd timer checa o ghcr.io a cada minuto, ou usa-se o Watchtower. O GitHub não precisa de nenhum acesso à VM.
    - Push por SSH: exige liberar as faixas de IP do GitHub ou usar Tailscale. Descartado no `AGENTS.md`, que já descreve o pull.
 2. `deploy/docker-compose.yml` para o app (o Caddy fica no host).

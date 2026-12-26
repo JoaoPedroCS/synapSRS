@@ -173,7 +173,7 @@ A resposta é opcional. Mostrar uma pré-visualização antes de salvar. O parse
 - `cargo audit` e `cargo deny` no CI.
 - Mudanças em `auth/`: escrever testes e explicar o que mudou.
 - Dados pessoais mínimos (só e-mail). Rota de exclusão de conta (LGPD).
-- Infra: SSH só com chave (sem senha) e liberado no firewall da VPC apenas para o IP do dono; 80/443 abertos; todo o resto fechado. `ufw` ligado na VM.
+- Infra: SSH só com chave (sem senha) e liberado no firewall da VPC apenas para o IAP; 80/443 abertos; todo o resto fechado. `ufw` ligado na VM.
 - Nunca versionar `*.tfstate*`, `*.tfvars` com segredos, `*.pem` nem chaves JSON de service account. O ID do projeto não é segredo, mas não vale divulgar sem necessidade.
 - Antes de qualquer `terraform apply`, ler o `plan` completo; atenção a `destroy` e `forces replacement`.
 
@@ -195,7 +195,7 @@ Cada mini-projeto termina **em produção**, com algo que dá para ver no site.
 | 9 | Portfólio: README, diagrama, ADRs, vídeo curto de demo | 1 |
 
 Detalhamento do item 0 (esqueleto no ar), nesta ordem:
-1. Provisionar com Terraform (`infra/`): VPC, sub-rede e firewall (SSH só do IP do dono; 80/443 abertos); depois, a VM `e2-micro` com Ubuntu 24.04 amd64, disco `pd-standard` de 30 GB e IP público estático. Criar o alerta de orçamento no Billing antes do primeiro `apply`.
+1. Provisionar com Terraform (`infra/`): VPC, sub-rede e firewall (SSH conforme ADR-07; 80/443 abertos); depois, a VM `e2-micro` com Ubuntu 24.04 amd64, disco `pd-standard` de 30 GB e IP público estático. Criar o alerta de orçamento no Billing antes do primeiro `apply`.
 2. Criar o repositório no GitHub (público), com `.gitignore` (incluindo `.env`), `.env.example`, `.gitattributes` e README inicial. Sem proteção da `main` exigindo o CI: o push é direto na `main`, e o que protege a produção é o deploy só acontecer com o CI verde.
 3. Workspace Cargo com Axum: página inicial e rota `/health`, com testes.
 4. `Dockerfile` multi-stage que gera a imagem final enxuta.

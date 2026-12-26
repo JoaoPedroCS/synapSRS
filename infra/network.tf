@@ -13,7 +13,7 @@ resource "google_compute_subnetwork" "subnet" {
 resource "google_compute_firewall" "ssh" {
   name          = "allow-ssh"
   network       = google_compute_network.vpc.id
-  source_ranges = [var.allowed_ssh_cidr]
+  source_ranges = ["35.235.240.0/20"]
   target_tags   = ["web"]
 
   allow {

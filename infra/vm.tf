@@ -26,7 +26,10 @@ resource "google_compute_instance" "vm" {
   }
 
   metadata = {
-    ssh-keys               = "deploy:${file(pathexpand("~/.ssh/id_ecdsa_gcp.pub"))}"
+    ssh-keys = join("\n", [
+      "deploy:${trimspace(file(pathexpand("~/.ssh/id_ecdsa_gcp.pub")))}",
+      "deploy:${trimspace(file(pathexpand("~/.ssh/srs-laptop.pub")))}"
+    ])
     block-project-ssh-keys = "TRUE"
     enable-oslogin         = "FALSE"
     user-data              = file("${path.module}/cloud-init.yaml")

@@ -33,11 +33,11 @@ Como usar:
 
 ### ADR-07 — Acesso SSH à VM (04/12/2026)
 
-**Decisão.** Só com chave, sem senha nem root. Chave `~/.ssh/id_ecdsa_gcp` (ECDSA P-384, com passphrase), **uma por aparelho**: nunca copiar a chave privada entre aparelhos. O firewall da VPC libera a porta 22 só para o IP do dono.
+**Decisão.** Só com chave, sem senha nem root. Chave `~/.ssh/id_ecdsa_gcp` (ECDSA P-384, com passphrase), **uma por aparelho**: nunca copiar a chave privada entre aparelhos. Desde 17/12/2026, o firewall aceita SSH apenas via Google Cloud IAP (`35.235.240.0/20`) para acessar de outras redes sem alterar o firewall.
 
 **Por quê.** Chave por aparelho permite revogar um aparelho perdido sem trocar os outros. ECDSA P-384 por escolha do dono (padrões CNSA); Ed25519 também seria seguro.
 
-**Consequências.** Quando o IP mudar, editar `allowed_ssh_cidr` e rodar `terraform apply`. A conta Google é a raiz de tudo: precisa de verificação em duas etapas.
+**Consequências.** O túnel exige autorização IAM e a VM verifica a chave SSH. A conta Google é a raiz de tudo: precisa de verificação em duas etapas.
 
 ### ADR-08 — Contêineres só atrás do Caddy (04/12/2026)
 
@@ -75,7 +75,7 @@ Como usar:
 
 **Decisão.** O CI publica a imagem no `ghcr.io` e um serviço `systemd` rodando como `root`, disparado por timer a cada 60 s, executa `deploy/deploy.sh` na VM. Os arquivos de `deploy/` vêm de um clone do repositório em `/opt/synapsrs/repo`, atualizado manualmente com `git pull --ff-only`. O usuário `deploy` (SSH) não entra no grupo `docker`.
 
-**Por quê.** O firewall libera SSH só para o IP do dono e o GitHub Actions não tem IP fixo; com pull, o GitHub não precisa acessar a VM. Rodar o `deploy.sh` via `systemd` mantém o usuário SSH sem privilégio de root (o grupo `docker` equivale a root). Não fazer `git pull` automático no timer evita executar scripts de host vindos do Git como `root` sem revisão.
+**Por quê.** O firewall libera SSH só pelo IAP; com pull, o GitHub não precisa acessar a VM. Rodar o `deploy.sh` via `systemd` mantém o usuário SSH sem privilégio de root (o grupo `docker` equivale a root). Não fazer `git pull` automático no timer evita executar scripts de host vindos do Git como `root` sem revisão.
 
 **Consequências.** Atraso de até ~1 min após o CI terminar. O `deploy.sh` mantém a imagem anterior (`synapsrs-rollback:previous`), checa `/health`, faz rollback automático e grava o ID quebrado em `/var/lib/synapsrs/failed_id` para não entrar em loop.
 
@@ -90,7 +90,6 @@ Como usar:
 | Fuso: escolhido no cadastro ou detectado pelo navegador | — | 2 |
 | Resposta de referência obrigatória ou opcional | opcional | 3 |
 | Lembrete só diário ou também resumo semanal | — | 5 |
-| Acesso SSH fora de casa: firewall por IP ou IAP | — | quando precisar |
 | Título do `README.md` (`# SRS` → `synapSRS`) | — | 9 |
 
 Decisões que ainda vão virar ADR quando chegar a hora: o desenho do sistema de módulos (item 8) e o resultado do teste de carga, "performance sem truques" (item 7).
